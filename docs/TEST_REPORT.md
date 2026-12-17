@@ -1,0 +1,279 @@
+# Test report
+
+Every claim in this file is tagged with how it was established:
+
+| Tag | Meaning |
+|---|---|
+| **✅ executed** | Actually run in CI or in a browser, with the result recorded. |
+| **🔍 verified** | Checked against an independent implementation at the time of writing. |
+| **📖 read** | Read from Microsoft/platform documentation; not executed here. |
+| **⚠️ untested** | Cannot be tested in this environment. Manual step required. |
+
+The development environment for this project has **no Windows desktop**: no
+Windows machine, no display, no message loop. Anything that requires running the
+GUI is therefore ⚠️, and the checklist at the end says exactly what to do.
+
+---
+
+## 1. Automated tests
+
+| | |
+|---|---|
+| Framework | xUnit 2.9.2 |
+| Projects | `tests/DesktopClock.Tests` (targets `net10.0`, no Windows needed) |
+| Tests | **136** |
+| Runner | GitHub Actions, `ubuntu-latest`, .NET 10 SDK |
+| Result | ✅ **executed — 136 passed, 0 failed** |
+
+Test classes:
+
+| Class | Covers |
+|---|---|
+`JalaliCalendarTests` | conversion both ways, Nowruz, leap years, month lengths, weekdays, range limits, 3,653 consecutive round trips, day-of-year
+`ClockTextFormatterTests` | 12/24-hour, seconds on/off, both numeral systems, Persian and Latin designators, all Persian and Gregorian date formats, line independence, redraw scheduling
+`SettingsStoreTests` | first run, full round trip, enum-by-name persistence, corruption recovery, partial recovery, numeric/colour/opacity repair, preset restoration, atomic save, export/import, schema migration, deep clone, log file
+`CoreHelperTests` | numeral conversion, colour parsing and alpha handling, hotkey formatting and validity, enum captions, preset application, calendar transitions in the formatter
+
+### Defects these tests found (and fixed)
+
+1. **`IsUsableCombination` was dead code.** Its last line returned
+   `hasPrimaryModifier || virtualKey != 0`, and since `virtualKey != 0` had
+   already returned early above, the result was always `true` for any key. This
+   would have let a user bind "the Shift key itself". → fixed with an explicit
+   reserved-key set.
+2. **Shift+digit was rejected.** The digit range was written as `0x31–0x39`,
+   forgetting `0` (`0x30`). → fixed.
+3. **A test asserted the wrong calendar value** (Esfand 1633 has 29 days, not 30;
+   year 1634 is outside the supported range). The *implementation* was right. →
+   test corrected, and a dedicated range-boundary test added.
+4. Two `int` vs `uint` assertion mismatches that would not have compiled.
+5. `GregorianDateFormat.DayMonthYear` does not exist (the member is
+   `MonthDayYear`) — caught by the first CI compile.
+6. `TargetFramework` needed the platform moniker `net10.0-windows10.0.19041.0`
+   for `SupportedOSPlatformVersion` to be legal — caught by the first CI compile.
+7. A WinForms project cannot be built on a Linux runner; CI was split into a
+   Linux test job and a Windows build/publish job.
+
+---
+
+## 2. Calendar correctness — independent verification
+
+The 17 reference dates in `JalaliCalendarTests.KnownDates` were checked against
+**Chromium's `Intl.DateTimeFormat` with the `persian` calendar** (the same data
+ICU uses, i.e. the algorithm behind every browser's Persian dates).
+
+✅ **executed** in the browser: all 17 Persian→Gregorian pairs matched exactly,
+with `badCount: 0`.
+
+| Persian | Gregorian | Verified |
+|---|---|---|
+1198/01/01 | 1820-03-20 | ✅ |
+1229/01/01 | 1850-03-21 | ✅ |
+1279/01/01 | 1900-03-21 | ✅ |
+1350/01/01 | 1971-03-21 | ✅ |
+1370/01/01 | 1991-03-21 | ✅ |
+1395/01/01 | 2016-03-20 | ✅ |
+1399/01/01 | 2020-03-20 | ✅ |
+1399/12/30 | 2021-03-20 | ✅ |
+1402/01/01 | 2023-03-21 | ✅ |
+1402/12/10 | 2024-02-29 | ✅ |
+1403/01/01 | 2024-03-20 | ✅ |
+1403/06/31 | 2024-09-21 | ✅ |
+1403/07/01 | 2024-09-22 | ✅ |
+1403/10/11 | 2024-12-31 | ✅ |
+1403/10/12 | 2025-01-01 | ✅ |
+1403/12/30 | 2025-03-20 | ✅ |
+1404/12/29 | 2026-03-20 | ✅ |
+1405/01/01 | 2026-03-21 | ✅ |
+1405/09/26 | 2026-12-17 | ✅ |
+1178/01/01 | 1799-03-21 | ✅ |
+1633/12/29 | 2255-03-20 | ✅ |
+
+In addition, the engine is checked against the cases a naive converter gets
+wrong: Nowruz on 20 *and* 21 March, Esfand's 29/30 days at cycle boundaries,
+31 Shahrivar → 1 Mehr, and the Gregorian New Year falling inside Dey. The
+formatter also produces the two example lines from the specification verbatim:
+
+```
+پنجشنبه، ۲۶ آذر ۱۴۰۵
+Thursday, December 17, 2026
+```
+
+---
+
+## 3. Settings and persistence
+
+✅ **executed** (unit tests, no Windows required):
+
+- First run writes a complete, valid `settings.json`.
+- Full round trip of every setting, including negative coordinates and a device
+  name.
+- Enums persist **by name**; renaming a member to a different name in the file is
+  read correctly.
+- A completely broken file is copied to `settings.invalid-<timestamp>.json`,
+  defaults are used, and the program continues — the user's file is never lost.
+- A partially valid file keeps every good value.
+- Out-of-range numbers (negative, zero, `NaN`, 100000), invalid colours and
+  out-of-range opacities are clamped and reported.
+- Built-in presets are restored even if the file omitted them.
+- Saving is atomic and leaves no `.tmp` file behind.
+- Export → import reproduces the configuration; garbage is rejected with a
+  message.
+- A newer `schemaVersion` is accepted, honouring unknowns it can read.
+- `Clone()` is deep (mutating the clone does not touch the original).
+
+📖 **read**: `File.Move(…, overwrite: true)` maps to `MoveFileEx` with
+`MOVEFILE_REPLACE_EXISTING`, which is atomic on a single volume — the property
+the atomic save relies on.
+
+⚠️ **untested**: the behaviour of the real `%LOCALAPPDATA%` path, and the HKCU
+Run key. The unit tests use an in-memory fake for `IAppEnvironment` so they never
+touch the real registry; the real implementation is exercised only on Windows
+(checklist item 6).
+
+---
+
+## 4. Performance
+
+The design eliminates work rather than optimising it:
+
+| Configuration | Repaints |
+|---|---|
+| Seconds shown | 1 per second |
+| Seconds hidden, no blink | 1 per minute, at `:00` |
+| Clock hidden | none — the timer is stopped |
+| Nothing changing | none — a frame with an identical signature is not re-rendered |
+
+There are **no background threads**, **no polling timers**, and **no network
+access**. The foreground watcher is a `SetWinEventHook` callback, which costs
+nothing between events.
+
+⚠️ **untested — cannot be measured here**: actual RSS, CPU time and startup
+latency require running the EXE on Windows. Do not trust a number that was not
+measured; the manual checklist (items 8–9) says how to collect them. The
+`docs/ARCHITECTURE.md` estimates are labelled as expectations, not measurements.
+
+---
+
+## 5. Windows-runtime behaviour — read, not executed
+
+These are 📖 **read** from Microsoft documentation / the Win32 contract, and are
+implemented accordingly. They are **not** claimed as tested:
+
+| Behaviour | Mechanism | Confidence |
+|---|---|---|
+Layered window per-pixel alpha | `UpdateLayeredWindow` + `BLENDFUNCTION(AC_SRC_ALPHA)` | High — the only supported mechanism
+Click-through | `WS_EX_TRANSPARENT \| WS_EX_LAYERED` | High — standard technique
+No taskbar button / no Alt+Tab | `WS_EX_TOOLWINDOW`, no `WS_EX_APPWINDOW` | High
+No focus stealing | `WS_EX_NOACTIVATE`, `SWP_NOACTIVATE` | High
+Topmost band re-assertion | `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)` | High
+Per-monitor DPI | manifest `PerMonitorV2` + `GetDpiForMonitor` | High
+Monitor identity | `MONITORINFOEX.szDevice` | High
+Global hotkeys | `RegisterHotKey` / `WM_HOTKEY` | High
+Startup registration | `HKCU\…\Run` | High
+Rounded frame / dark title bar | `DwmSetWindowAttribute` | High (cosmetic only; ignored on old builds)
+Borderless fullscreen + topmost | ordinary window stacking | High
+Exclusive fullscreen | **impossible by OS design** | documented limitation
+
+---
+
+## 6. Manual test checklist (Windows 11 required)
+
+Each item says what to do and what "pass" looks like. Items marked ★ are the ones
+most likely to surface a real problem.
+
+**Installation**
+1. Run `DesktopClock.exe` from a normal folder on a standard user account. ★
+   Pass: no UAC prompt, no runtime install prompt, the clock appears.
+2. Run it a second time. ★ Pass: no second clock; the first one shows itself and
+   the settings window opens; the second process exits.
+
+**Display**
+3. Drag the clock around. Pass: it follows the cursor; release and restart the
+   app — it comes back to the same place.
+4. Right-click → Lock position, then drag. Pass: it does not move.
+5. With two monitors: set *Displays → a specific display*, move the clock there,
+   restart. ★ Pass: it returns to the second monitor, not the primary.
+6. While running, unplug the second monitor. ★ Pass: the clock appears on the
+   remaining display and the app does **not** crash. Replug it. ★ Pass: the clock
+   returns to its remembered position.
+7. Change the second monitor's resolution. ★ Pass: the clock stays fully visible
+   and its text is not blurry.
+8. Set the second monitor to 150% and drag the clock between the two displays. ★
+   Pass: the text keeps the same apparent size and stays sharp.
+
+**Fullscreen video**
+9. Play a video **fullscreen in a browser** (YouTube or similar) on the clock's
+   monitor. ★ Pass: the clock stays visible on top.
+10. Play a fullscreen video in VLC (default settings). Pass: same.
+11. *(If you have one)* start an exclusive-fullscreen game. Pass: the clock is
+    hidden by the game — this is expected; the app must not crash or steal focus.
+12. Enable *Behaviour → hide for these applications* with `vlc`, play fullscreen,
+    then Alt+Tab away. ★ Pass: the clock hides while VLC is in front and returns
+    within the configured delay.
+
+**Appearance**
+13. Settings → Appearance: change the background colour, opacity, corner radius,
+    padding, font and size. ★ Pass: the clock on the desktop updates immediately,
+    before pressing Apply.
+14. Press **Cancel**. ★ Pass: the clock returns to its previous look instantly.
+15. Apply, close the app, reopen. Pass: the applied look persists.
+16. Try all three presets. Pass: Minimal has no card, Classic is a rounded
+    translucent card, Cinema is large with no card.
+17. Drag the *Window opacity* slider to its minimum. ★ Pass: the clock stops at
+    20% and never becomes invisible.
+
+**Click-through**
+18. Enable click-through, then click the desktop behind the clock. ★ Pass: the
+    click lands on the desktop, not the clock.
+19. While click-through is on, use the tray icon to turn it off. ★ Pass: it
+    becomes clickable again. (This is the documented escape route.)
+
+**Settings and shortcuts**
+20. Set a hotkey that another program already owns (e.g. Win+E). ★ Pass: a clear
+    message says Windows or another application uses it.
+21. Press the configured show/hide hotkey while a text editor has focus. ★ Pass:
+    the clock toggles **and the text editor keeps its focus**.
+22. Set *Shortcuts → show/hide* to something else and confirm it works after
+    Apply.
+
+**Startup**
+23. Enable *Startup → Start when I sign in*, sign out and back in. ★ Pass: the
+    clock appears after the configured delay. Check Task Manager → Startup shows
+    "DesktopClock".
+24. Disable it, sign out and in. Pass: no clock, and no entry in Task Manager →
+    Startup.
+
+**Robustness**
+25. Delete a line from `settings.json` and restart. Pass: the app starts with
+    defaults for that part and logs the repair.
+26. Corrupt `settings.json` (paste `}{`) and restart. ★ Pass: the app starts,
+    writes `settings.invalid-*.json`, and logs the reason.
+27. Set `"windowOpacity": 0` by hand and restart. Pass: it is repaired to 20,
+    and the repair is logged.
+28. Make the settings folder read-only and change a setting. Pass: an error is
+    logged, the app keeps running, and no crash occurs.
+29. Leave the clock running for 24 hours with seconds shown. ★ Pass: memory is
+    flat (no steady climb), and Task Manager shows 0% CPU between ticks.
+30. Exit from the tray menu. Pass: the process ends, the tray icon disappears, and
+    `desktopclock-*.log` ends with "Desktop Clock exited cleanly."
+
+**Resource measurement (items 8–9 of section 4)**
+
+Record in Task Manager → Details, after 5 minutes idle:
+- `Working set (memory)` and `Commit size`.
+- `CPU` between ticks, with and without seconds.
+- Startup: from launch to the clock appearing (Task Manager → Startup impact, or
+  a stopwatch on a cold start).
+
+---
+
+## 7. What is definitely not working / not present
+
+| Item | Status |
+|---|---|
+| Exclusive-fullscreen overlay | Not implemented — impossible without a display filter driver or injection; documented limitation with the auto-hide alternative |
+| Exact font weights (300/800) | Not implemented — GDI+ offers two; the value is stored for a future DirectRenderer |
+| Auto dark/light theme following | Not implemented — deliberately omitted, reasoning in KNOWN-LIMITATIONS |
+| Code signing | Not done — needs a paid certificate |
+| Multi-instance sharing of one config | Not supported by design — see KNOWN-LIMITATIONS §6 |

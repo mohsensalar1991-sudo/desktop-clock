@@ -41,8 +41,16 @@ jobs:
         run: >
           dotnet test tests/DesktopClock.Tests/DesktopClock.Tests.csproj
           -c Release
-          --logger "trx;LogFileName=test-results.trx"
           --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=test-results.trx"
+
+      - name: List failed tests
+        if: failure()
+        shell: bash
+        run: |
+          echo "--- failing test names ---"
+          grep -o 'TestName="[^"]*" outcome="Failed"' **/test-results.trx 2>/dev/null || true
+          grep -B2 -A12 'Failure' **/test-results.trx 2>/dev/null | head -120 || true
 
       - name: Upload test results
         if: always()

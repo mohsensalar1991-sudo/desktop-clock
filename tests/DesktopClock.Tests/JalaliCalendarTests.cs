@@ -113,12 +113,12 @@ public sealed class JalaliCalendarTests
     }
 
     [Theory]
-    [InlineData(1399, 12, 30, true)]
-    [InlineData(1400, 12, 29, false)]
-    [InlineData(1403, 12, 30, true)]
-    [InlineData(1404, 12, 29, false)]
-    [InlineData(1408, 12, 30, true)]
-    public void LeapYearsMatchTheOfficialCalendar(int year, int lastMonth, int lastDay, bool unused)
+    [InlineData(1399, 12, 30)]
+    [InlineData(1400, 12, 29)]
+    [InlineData(1403, 12, 30)]
+    [InlineData(1404, 12, 29)]
+    [InlineData(1408, 12, 30)]
+    public void LeapYearsMatchTheOfficialCalendar(int year, int lastMonth, int lastDay)
     {
         Assert.Equal(lastDay, JalaliCalendar.DaysInMonth(year, lastMonth));
         Assert.Equal(lastDay == 30, JalaliCalendar.IsLeapYear(year));

@@ -103,9 +103,8 @@ public static class JalaliCalendar
     {
         var (gregorianYear, _, _) = JulianDayToGregorian(jdn);
         int jalaliYear = gregorianYear - 621;
-        var (leap, march) = JalCal(jalaliYear);
-        int firstFarvardin = GregorianToJulianDay(gregorianYear, 3, march);
-        int elapsed = jdn - firstFarvardin;
+        int march = JalCal(jalaliYear).March;
+        int elapsed = jdn - GregorianToJulianDay(gregorianYear, 3, march);
 
         if (elapsed >= 0)
         {
@@ -118,12 +117,13 @@ public static class JalaliCalendar
         }
         else
         {
+            // The date belongs to the Persian year that began the previous March.
+            // That year's Nowruz day can differ from this one's, so it has to be
+            // recomputed: reusing `march` would put the last days of Esfand a day
+            // out whenever the two years start on different days of March.
             jalaliYear -= 1;
-            elapsed += 179;
-            if (leap == 1)
-            {
-                elapsed += 1;
-            }
+            march = JalCal(jalaliYear).March;
+            elapsed = jdn - GregorianToJulianDay(jalaliYear + 621, 3, march);
         }
 
         return new JalaliDate(jalaliYear, 7 + (elapsed / 30), (elapsed % 30) + 1);

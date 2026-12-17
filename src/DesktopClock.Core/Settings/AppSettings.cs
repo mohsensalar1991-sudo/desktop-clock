@@ -114,13 +114,16 @@ public sealed class AppearanceSettings
     /// <summary>Adds a subtle shadow behind the text, used by the Cinema preset.</summary>
     public int ShadowOpacity { get; set; } = 55;
 
-    /// <summary>Minimum width in DIP; the widget grows when the text needs more.</summary>
+    /// <summary>Minimum width in device-independent pixels; the widget grows when the text needs more.</summary>
     public int MinWidth { get; set; }
 
-    /// <summary>Minimum height in DIP; 0 means height follows the content.</summary>
+    /// <summary>Minimum height in device-independent pixels; 0 means height follows the content.</summary>
     public int MinHeight { get; set; }
 
-    /// <summary>When false, the widget sizes itself to its text every frame.</summary>
+    /// <summary>
+    /// Fixed sizing is reserved for a future release; the widget always measures
+    /// its text. Persisted so a configuration round-trips without surprises.
+    /// </summary>
     public bool FixedSize { get; set; }
 }
 
