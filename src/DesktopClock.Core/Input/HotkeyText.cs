@@ -128,14 +128,34 @@ public static class HotkeyText
         return $"0x{virtualKey:X2}";
     }
 
-    /// <summary>True when the code is one the recorder accepts as a hotkey.</summary>
-    public static bool IsBindableKey(int virtualKey) =>
-        virtualKey is >= 0x08 and <= 0xFF and not 0x0D and not 0x1B;
+    /// <summary>Virtual keys that cannot be bound as the key of a global shortcut.</summary>
+    private static readonly HashSet<int> ReservedKeys =
+    [
+        0x03, // Cancel
+        0x0C, // Clear
+        0x0D, // Enter
+        0x10, 0x11, 0x12, // Shift, Control, Alt
+        0x13, // Pause
+        0x14, // CapsLock
+        0x1B, // Escape
+        0x2D, // Insert
+        0x2E, // Delete
+        0x5B, 0x5C, 0x5D, // Windows, Windows, Apps
+        0x5F, // Sleep
+        0x90, 0x91, // NumLock, ScrollLock
+    ];
 
     /// <summary>
-    /// True when the combination would be swallowed by Windows or is not a
-    /// meaningful shortcut to offer. Modifier-only keys and bare keys are
-    /// rejected because RegisterHotKey would then steal normal typing.
+    /// True when the code is one the recorder accepts as a hotkey: a real key, not
+    /// a modifier, a navigation key, a lock key or a system gesture.
+    /// </summary>
+    public static bool IsBindableKey(int virtualKey) =>
+        virtualKey is >= 0x08 and <= 0xFF && !ReservedKeys.Contains(virtualKey);
+
+    /// <summary>
+    /// True when the combination is one worth offering. A bare key is rejected
+    /// because RegisterHotKey would then swallow that key in every application,
+    /// and Alt alone is reserved by the shell for menus.
     /// </summary>
     public static bool IsUsableCombination(int modifiers, int virtualKey)
     {
@@ -144,8 +164,7 @@ public static class HotkeyText
             return false;
         }
 
-        // Alt and Windows alone are system gestures; keep them out.
-        bool hasPrimaryModifier = (modifiers & (ModControl | ModShift | ModWin)) != 0;
-        return hasPrimaryModifier || virtualKey != 0;
+        // Alt on its own is the shell's menu gesture; a real modifier must be present.
+        return (modifiers & (ModControl | ModShift | ModWin)) != 0;
     }
 }

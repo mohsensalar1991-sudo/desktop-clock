@@ -96,10 +96,13 @@ public sealed class CoreHelperTests
     [Fact]
     public void RecenterRejectsModifierOnlyOrBareKeys()
     {
-        Assert.False(HotkeyText.IsUsableCombination(0, 0x41));      // no modifier
-        Assert.False(HotkeyText.IsUsableCombination(0x02, 0));      // no key
-        Assert.False(HotkeyText.IsUsableCombination(0x01, 0x41));   // Alt alone is a system gesture
-        Assert.False(HotkeyText.IsUsableCombination(0x02, 0x0D));   // Enter is not bindable
+        Assert.False(HotkeyText.IsUsableCombination(0, 0x41));      // no modifier at all
+        Assert.False(HotkeyText.IsUsableCombination(0x02, 0));      // no key at all
+        Assert.False(HotkeyText.IsUsableCombination(0x01, 0x41));   // Alt alone is the shell menu gesture
+        Assert.False(HotkeyText.IsUsableCombination(0x02, 0x0D));   // Enter
+        Assert.False(HotkeyText.IsUsableCombination(0x02, 0x1B));   // Escape
+        Assert.False(HotkeyText.IsUsableCombination(0x02, 0x10));   // the Shift key itself
+        Assert.False(HotkeyText.IsUsableCombination(0x02, 0x5B));   // the Windows key itself
         Assert.True(HotkeyText.IsUsableCombination(0x06, 0x48));    // Ctrl+Alt+H
         Assert.True(HotkeyText.IsUsableCombination(0x04, 0x41));    // Shift+A
         Assert.True(HotkeyText.IsUsableCombination(0x0A, 0x31));    // Ctrl+Shift+1
