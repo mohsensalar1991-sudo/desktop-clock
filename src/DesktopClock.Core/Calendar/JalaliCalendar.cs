@@ -103,7 +103,7 @@ public static class JalaliCalendar
     {
         var (gregorianYear, _, _) = JulianDayToGregorian(jdn);
         int jalaliYear = gregorianYear - 621;
-        int march = JalCal(jalaliYear).March;
+        var (leap, march) = JalCal(jalaliYear);
         int elapsed = jdn - GregorianToJulianDay(gregorianYear, 3, march);
 
         if (elapsed >= 0)
@@ -118,14 +118,13 @@ public static class JalaliCalendar
         else
         {
             // The date falls before this year's Nowruz, so it belongs to the year
-            // that started the previous March. Rebase `elapsed` onto 1 Mehr of that
-            // year: 186 days is Farvardin..Shahrivar (6 x 31), minus the 7 days from
-            // 1 Mehr to 31 Shahrivar gives 179, and a leap year adds one more.
-            // The leap flag of the *earlier* year is the one that applies, so it is
-            // read again after the year decrement.
+            // that started the previous March. `elapsed` is rebased onto 1 Mehr of
+            // that year: 186 days of Farvardin..Shahrivar, minus the 7 days from
+            // 1 Mehr to 31 Shahrivar gives 179, and the leap flag adds Esfand's
+            // 30th day so the position is measured from the same month start.
             jalaliYear -= 1;
             elapsed += 179;
-            if (JalCal(jalaliYear).Leap == 1)
+            if (leap == 1)
             {
                 elapsed += 1;
             }

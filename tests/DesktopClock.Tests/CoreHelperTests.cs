@@ -208,7 +208,8 @@ public sealed class CoreHelperTests
             Assert.False(string.IsNullOrWhiteSpace(text));
         }
 
-        // 20 March 2026 is Nowruz: 1 Farvardin 1405.
+        // 20 March 2026 is the last day of 1404; the 21st is Nowruz.
+        Assert.StartsWith("۲۹ اسفند ۱۴۰۴", ClockTextFormatter.FormatPersianDate(new DateTime(2026, 3, 20), settings), StringComparison.Ordinal);
         Assert.StartsWith("۱ فروردین ۱۴۰۵", ClockTextFormatter.FormatPersianDate(new DateTime(2026, 3, 21), settings), StringComparison.Ordinal);
     }
 

@@ -18,14 +18,14 @@ public sealed class JalaliCalendarTests
 {
     public static TheoryData<int, int, int, int, int, int> KnownDates => new()
     {
-        // Nowruz on the usual 21 March.
+        // Nowruz in this era falls on 20 or 21 March depending on the year.
         { 1403, 1, 1, 2024, 3, 20 },
 
         // 1405: the year in the project's example (Thursday 26 Azar = 17 Dec 2026).
         { 1405, 9, 26, 2026, 12, 17 },
         { 1405, 1, 1, 2026, 3, 21 },
 
-        // A year whose Nowruz falls on 20 March.
+        // Neighbouring years, whose Nowruz day differs from 1405's by one.
         { 1404, 1, 1, 2025, 3, 21 },
         { 1402, 1, 1, 2023, 3, 21 },
         { 1399, 1, 1, 2020, 3, 20 },
