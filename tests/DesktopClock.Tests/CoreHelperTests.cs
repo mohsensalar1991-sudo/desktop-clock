@@ -222,6 +222,39 @@ public sealed class CoreHelperTests
         Assert.Equal(new JalaliDate(1405, 1, 1), onNowruz);
     }
 
+    /// <summary>
+    /// The last days of Esfand land in the window where the Persian year and the
+    /// Gregorian year disagree, and where a leap year's flag belongs to the earlier
+    /// year. This walks every day of the last Persian month for a leap year, the
+    /// year after it, and one where the two Nowruz days differ.
+    /// </summary>
+    [Theory]
+    [InlineData(1399, "2021-03-20")] // leap: Esfand has 30 days
+    [InlineData(1403, "2025-03-20")] // leap
+    [InlineData(1404, "2026-03-20")] // common, following a leap year
+    [InlineData(1405, "2027-03-21")] // common, Nowruz one day later than in 1404
+    [InlineData(1408, "2029-03-20")] // leap
+    public void EveryDayOfEsfandConvertsBothWays(int year, string lastDay)
+    {
+        var expected = DateOnly.Parse(lastDay, System.Globalization.CultureInfo.InvariantCulture);
+        int days = JalaliCalendar.DaysInMonth(year, 12);
+
+        for (int day = 1; day <= days; day++)
+        {
+            var persian = new JalaliDate(year, 12, day);
+            var gregorian = JalaliCalendar.ToGregorian(persian);
+
+            Assert.Equal(persian, JalaliCalendar.FromGregorian(gregorian));
+
+            // The last day of the year must be exactly the day before Nowruz.
+            if (day == days)
+            {
+                Assert.Equal(expected, gregorian);
+                Assert.Equal(JalaliCalendar.Nowruz(year).AddDays(-1), gregorian);
+            }
+        }
+    }
+
     [Fact]
     public void GregorianNewYearTransitionIsDisplayed()
     {

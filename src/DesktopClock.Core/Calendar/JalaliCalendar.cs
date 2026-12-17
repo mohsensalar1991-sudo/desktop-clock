@@ -117,13 +117,18 @@ public static class JalaliCalendar
         }
         else
         {
-            // The date belongs to the Persian year that began the previous March.
-            // That year's Nowruz day can differ from this one's, so it has to be
-            // recomputed: reusing `march` would put the last days of Esfand a day
-            // out whenever the two years start on different days of March.
+            // The date falls before this year's Nowruz, so it belongs to the year
+            // that started the previous March. Rebase `elapsed` onto 1 Mehr of that
+            // year: 186 days is Farvardin..Shahrivar (6 x 31), minus the 7 days from
+            // 1 Mehr to 31 Shahrivar gives 179, and a leap year adds one more.
+            // The leap flag of the *earlier* year is the one that applies, so it is
+            // read again after the year decrement.
             jalaliYear -= 1;
-            march = JalCal(jalaliYear).March;
-            elapsed = jdn - GregorianToJulianDay(jalaliYear + 621, 3, march);
+            elapsed += 179;
+            if (JalCal(jalaliYear).Leap == 1)
+            {
+                elapsed += 1;
+            }
         }
 
         return new JalaliDate(jalaliYear, 7 + (elapsed / 30), (elapsed % 30) + 1);
