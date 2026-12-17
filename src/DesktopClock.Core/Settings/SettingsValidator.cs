@@ -84,7 +84,7 @@ public static class SettingsValidator
             monitor.Target = MonitorTarget.Automatic;
         }
 
-        var hotkeys = settings.Hotkeys ??= new HotkeyCollection();
+        var hotkeys = settings.Hotkeys ??= new HotkeyBindings();
         NormalizeHotkey(hotkeys.ShowHide, notes, "Show / hide hotkey");
         NormalizeHotkey(hotkeys.ToggleClickThrough, notes, "Click-through hotkey");
         NormalizeHotkey(hotkeys.OpenSettings, notes, "Settings hotkey");

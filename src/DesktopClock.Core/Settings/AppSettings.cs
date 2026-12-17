@@ -115,10 +115,10 @@ public sealed class AppearanceSettings
     public int ShadowOpacity { get; set; } = 55;
 
     /// <summary>Minimum width in DIP; the widget grows when the text needs more.</summary>
-    public int MinWidth { get; set; } = 0;
+    public int MinWidth { get; set; }
 
     /// <summary>Minimum height in DIP; 0 means height follows the content.</summary>
-    public int MinHeight { get; set; } = 0;
+    public int MinHeight { get; set; }
 
     /// <summary>When false, the widget sizes itself to its text every frame.</summary>
     public bool FixedSize { get; set; }
@@ -192,7 +192,7 @@ public sealed class HotkeySettings
 
 /// <summary>The three configurable global shortcuts, kept together so they can be
 /// registered, validated and saved as one unit.</summary>
-public sealed class HotkeyCollection
+public sealed class HotkeyBindings
 {
     public HotkeySettings ShowHide { get; set; } = new()
     {
@@ -240,7 +240,7 @@ public sealed class AppSettings
 
     public MonitorSettings Monitor { get; set; } = new();
 
-    public HotkeyCollection Hotkeys { get; set; } = new();
+    public HotkeyBindings Hotkeys { get; set; } = new();
 
     public StartupSettings Startup { get; set; } = new();
 

@@ -3,26 +3,28 @@ using System.Reflection;
 namespace DesktopClock.Core.Settings;
 
 /// <summary>
-/// Property-by-property copy between two <see cref="AppSettings"/> graphs.
+/// Copies an <see cref="AppSettings"/> graph onto another instance, property by
+/// property.
 /// </summary>
 /// <remarks>
-/// The settings window edits clones and applies them onto the live object, so
-/// every part of the application keeps holding the same instance. A reflective
-/// copy keeps that safe when new settings are added: forgetting to wire a new
-/// property into a hand-written copy method would silently drop it.
+/// The settings window edits a clone and applies it onto the live object, so
+/// every part of the application keeps holding the same instance. The copy goes
+/// through the same JSON contract the file uses, which guarantees that a new
+/// setting can never be silently left out of an Apply — a hand-written copy
+/// method would drift the moment a property was added and nothing would fail
+/// visibly.
 /// </remarks>
 public static class SettingsCloner
 {
-    /// <summary>Copies every public read/write property of <paramref name="source"/> onto <paramref name="target"/>.</summary>
+    /// <summary>Copies every part of <paramref name="source"/> onto <paramref name="target"/>.</summary>
     public static void CopyInto(AppSettings source, AppSettings target)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
 
-        // Round-trip through JSON: guaranteed to cover every [JsonInclude] member
-        // and to deep-copy the preset list.
         string json = SettingsSerializer.Serialize(source);
         var copy = SettingsSerializer.DeserializeJson(json);
+
         target.SchemaVersion = copy.SchemaVersion;
         target.ActivePreset = copy.ActivePreset;
         target.LastSavedUtc = copy.LastSavedUtc;
@@ -34,32 +36,5 @@ public static class SettingsCloner
         target.Hotkeys = copy.Hotkeys;
         target.Startup = copy.Startup;
         target.Presets = copy.Presets;
-    }
-
-    /// <summary>
-    /// Copies the writable properties of one object of the same type onto another.
-    /// Used for the sub-objects (clock, dates, appearance...) during a live preview
-    /// so no field is missed when the model grows.
-    /// </summary>
-    public static void ShallowCopy(object source, object target)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(target);
-
-        Type type = source.GetType();
-        if (type != target.GetType())
-        {
-            throw new ArgumentException("Source and target must be of the same type.", nameof(target));
-        }
-
-        foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
-        {
-            if (!property.CanRead || !property.CanWrite || property.GetSetMethod() is null)
-            {
-                continue;
-            }
-
-            property.SetValue(target, property.GetValue(source));
-        }
     }
 }

@@ -38,7 +38,7 @@ public sealed class HotkeyManager : IDisposable
     private readonly Dictionary<int, string> _failures = [];
 
     /// <summary>Unregisters everything, then registers the enabled hotkeys.</summary>
-    public void Apply(Core.Settings.HotkeyCollection hotkeys)
+    public void Apply(Core.Settings.HotkeyBindings hotkeys)
     {
         ArgumentNullException.ThrowIfNull(hotkeys);
         UnregisterAll();

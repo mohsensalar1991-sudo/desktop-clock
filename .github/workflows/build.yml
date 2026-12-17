@@ -1,9 +1,15 @@
 name: build
 
-# Compiles both projects, runs the unit tests on Linux (they are platform
-# independent) and publishes the Windows x64 single-file EXE as a downloadable
-# artifact. The publish step also runs on Linux: .NET can cross-publish a
-# self-contained Windows single-file app from any supported host.
+# Two jobs, deliberately split by platform:
+#
+#   test    (ubuntu)  builds DesktopClock.Core and the xUnit suite. The core is
+#                     platform independent by design, so the calendar and
+#                     settings logic is verified on every push without needing a
+#                     Windows runner.
+#   publish (windows) builds the WinForms app and produces the single-file x64
+#                     EXE. A WinForms project cannot be built on Linux at all
+#                     (there is no WindowsDesktop runtime pack for linux-x64),
+#                     which is exactly why the job boundary is here.
 on:
   push:
     branches: [main]
@@ -18,7 +24,7 @@ env:
 
 jobs:
   test:
-    name: Build and test
+    name: Core build and tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,13 +35,14 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore
-        run: dotnet restore DesktopClock.sln
+        run: dotnet restore tests/DesktopClock.Tests/DesktopClock.Tests.csproj
 
-      - name: Build (Release)
-        run: dotnet build DesktopClock.sln -c Release --no-restore -warnaserror:false
-
-      - name: Test
-        run: dotnet test tests/DesktopClock.Tests/DesktopClock.Tests.csproj -c Release --no-build --logger "trx;LogFileName=test-results.trx" --logger "console;verbosity=normal"
+      - name: Build and test the core
+        run: >
+          dotnet test tests/DesktopClock.Tests/DesktopClock.Tests.csproj
+          -c Release
+          --logger "trx;LogFileName=test-results.trx"
+          --logger "console;verbosity=normal"
 
       - name: Upload test results
         if: always()
@@ -46,7 +53,7 @@ jobs:
           if-no-files-found: warn
 
   publish:
-    name: Publish EXE
+    name: Build app and publish EXE
     needs: test
     runs-on: windows-latest
     steps:
@@ -56,6 +63,9 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Restore and build the whole solution
+        run: dotnet build DesktopClock.sln -c Release
 
       - name: Publish single-file x64
         shell: pwsh
@@ -69,23 +79,24 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:DebugType=embedded `
             -o artifacts/win-x64
+          if ($LASTEXITCODE -ne 0) { throw "Publish failed." }
 
-      - name: Verify the executable exists and is a PE image
+      - name: Verify the executable
         shell: pwsh
         run: |
           $exe = Get-Item artifacts/win-x64/DesktopClock.exe
           if (-not $exe) { throw "DesktopClock.exe was not produced" }
-          $bytes = [System.IO.File]::ReadAllBytes($exe.FullName)[0..1]
-          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw "Not a PE executable" }
-          "DesktopClock.exe {0:N0} bytes, version {1}" -f $exe.Length, (Get-Item $exe.FullName).VersionInfo.FileVersion
+          $header = [System.IO.File]::ReadAllBytes($exe.FullName)[0..1]
+          if ($header[0] -ne 0x4D -or $header[1] -ne 0x5A) { throw "Not a PE executable" }
+          "DesktopClock.exe: {0:N0} bytes, file version {1}" -f $exe.Length, $exe.VersionInfo.FileVersion
 
-      - name: Copy documentation next to the EXE
+      - name: Bundle the documentation
         shell: pwsh
         run: |
-          Copy-Item docs/PERSIAN-INSTALL.md artifacts/win-x64/ -ErrorAction SilentlyContinue
-          Copy-Item docs/PERSIAN-MANUAL.md artifacts/win-x64/ -ErrorAction SilentlyContinue
-          Copy-Item docs/KNOWN-LIMITATIONS.md artifacts/win-x64/ -ErrorAction SilentlyContinue
-          Copy-Item docs/settings.example.json artifacts/win-x64/ -ErrorAction SilentlyContinue
+          foreach ($doc in @('PERSIAN-INSTALL.md','PERSIAN-MANUAL.md','KNOWN-LIMITATIONS.md','settings.example.json')) {
+            $source = "docs/$doc"
+            if (Test-Path $source) { Copy-Item $source artifacts/win-x64/ }
+          }
 
       - name: Upload the published build
         uses: actions/upload-artifact@v4
