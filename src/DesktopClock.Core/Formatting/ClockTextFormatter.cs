@@ -133,7 +133,7 @@ public static class ClockTextFormatter
         return date.Format switch
         {
             GregorianDateFormat.DayMonth => $"{month} {day}",
-            GregorianDateFormat.DayMonthYear => $"{month} {day}, {year}",
+            GregorianDateFormat.MonthDayYear => $"{month} {day}, {year}",
             GregorianDateFormat.Numeric => NumeralConverter.Convert(
                 string.Create(CultureInfo.InvariantCulture, $"{value.Month:00}/{value.Day:00}/{value.Year:0000}"),
                 system),

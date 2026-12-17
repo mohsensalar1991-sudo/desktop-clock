@@ -190,6 +190,8 @@ public sealed class HotkeySettings
     public bool IsEmpty => VirtualKey == 0;
 }
 
+/// <summary>The three configurable global shortcuts, kept together so they can be
+/// registered, validated and saved as one unit.</summary>
 public sealed class HotkeyCollection
 {
     public HotkeySettings ShowHide { get; set; } = new()
