@@ -1,0 +1,111 @@
+{
+  "//": "Example Desktop Clock configuration. Copy to %LOCALAPPDATA%\\DesktopClock\\settings.json (or beside the EXE in portable mode). Every value below is optional: anything missing keeps its default, and any invalid value is repaired and logged rather than rejected.",
+  "schemaVersion": 1,
+  "activePreset": "Classic",
+
+  "clock": {
+    "showClock": true,
+    "use24Hour": true,
+    "showSeconds": true,
+    "colonBlink": false,
+    "designator": "None",
+    "numerals": "Latin",
+    "fontFamily": "Segoe UI Variable Display",
+    "fontSize": 66,
+    "fontWeight": 700,
+    "color": "#FFFFFFFF",
+    "italic": false,
+    "strikeout": false
+  },
+
+  "dates": {
+    "persian": {
+      "visible": true,
+      "format": "WeekdayDayMonthYear",
+      "numerals": "Persian",
+      "fontFamily": "Segoe UI",
+      "fontSize": 20,
+      "fontWeight": 600,
+      "color": "#FFE9E9E9"
+    },
+    "gregorian": {
+      "visible": true,
+      "format": "WeekdayMonthDayYear",
+      "numerals": "Latin",
+      "fontFamily": "Segoe UI",
+      "fontSize": 18,
+      "fontWeight": 400,
+      "color": "#FFB8BCC6"
+    },
+    "order": "TimeFirst",
+    "lineSpacing": 6
+  },
+
+  "appearance": {
+    "backgroundMode": "SemiTransparent",
+    "backgroundColor": "#FF16181D",
+    "backgroundOpacity": 72,
+    "windowOpacity": 100,
+    "cornerRadius": 18,
+    "showBorder": true,
+    "borderColor": "#33FFFFFF",
+    "borderThickness": 1,
+    "padding": 26,
+    "lineGap": 6,
+    "textStyle": "Shadow",
+    "shadowOpacity": 55,
+    "minWidth": 0,
+    "minHeight": 0,
+    "fixedSize": false
+  },
+
+  "window": {
+    "alwaysOnTop": true,
+    "clickThrough": false,
+    "positionLocked": false,
+    "visible": true,
+    "autoHideEnabled": false,
+    "hiddenForProcesses": [],
+    "autoHideDelaySeconds": 1
+  },
+
+  "monitor": {
+    "target": "Automatic",
+    "targetDeviceName": null,
+    "targetFriendlyName": null,
+    "x": null,
+    "y": null,
+    "defaultMarginRight": 48,
+    "defaultMarginTop": 48,
+    "keepOnScreen": true
+  },
+
+  "hotkeys": {
+    "showHide": {
+      "enabled": true,
+      "modifiers": 6,
+      "virtualKey": 72,
+      "display": "Ctrl+Alt+H"
+    },
+    "toggleClickThrough": {
+      "enabled": false,
+      "modifiers": 0,
+      "virtualKey": 0,
+      "display": null
+    },
+    "openSettings": {
+      "enabled": false,
+      "modifiers": 0,
+      "virtualKey": 0,
+      "display": null
+    }
+  },
+
+  "startup": {
+    "runAtWindowsStartup": false,
+    "startupDelaySeconds": 3,
+    "raiseOverFullscreen": true
+  },
+
+  "presets": []
+}

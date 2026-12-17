@@ -49,7 +49,8 @@ public sealed class JalaliCalendarTests
         // Gregorian leap day (29 Feb 2024) is 10 Esfand 1402.
         { 1402, 12, 10, 2024, 2, 29 },
 
-        // A much earlier supported date and a much later one.
+        // The supported range boundaries, verified against Chromium's
+        // Intl.DateTimeFormat with the persian calendar.
         { 1178, 1, 1, 1799, 3, 21 },
         { 1633, 12, 29, 2255, 3, 20 },
     };
@@ -117,7 +118,7 @@ public sealed class JalaliCalendarTests
     [InlineData(1403, 12, 30, true)]
     [InlineData(1404, 12, 29, false)]
     [InlineData(1408, 12, 30, true)]
-    public void LeapYearsMatchTheOfficialCalendar(int year, int lastMonth, int lastDay, bool _)
+    public void LeapYearsMatchTheOfficialCalendar(int year, int lastMonth, int lastDay, bool unused)
     {
         Assert.Equal(lastDay, JalaliCalendar.DaysInMonth(year, lastMonth));
         Assert.Equal(lastDay == 30, JalaliCalendar.IsLeapYear(year));
@@ -179,6 +180,19 @@ public sealed class JalaliCalendarTests
     public void FormattingIsInvariant()
     {
         Assert.Equal("1405/09/26", new JalaliDate(1405, 9, 26).ToString());
+    }
+
+    /// <summary>
+    /// The highest supported Jalali year is 1633, whose Esfand has 29 days: the
+    /// year 1634 (Gregorian 2255) is outside the guaranteed range.
+    /// </summary>
+    [Fact]
+    public void SupportedRangeEndsAtEsfandOf1633()
+    {
+        Assert.False(JalaliCalendar.IsLeapYear(1633));
+        Assert.Equal(29, JalaliCalendar.DaysInMonth(1633, 12));
+        Assert.Equal(new DateOnly(2255, 3, 20), JalaliCalendar.ToGregorian(new JalaliDate(1633, 12, 29)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JalaliDate(1634, 1, 1));
     }
 
     [Fact]

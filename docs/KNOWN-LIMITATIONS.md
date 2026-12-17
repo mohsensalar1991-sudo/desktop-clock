@@ -1,0 +1,179 @@
+# Known limitations
+
+Everything below is a real constraint, verified by reading the platform
+documentation or by the design of the code. Nothing here is a guess, and nothing
+in the application claims otherwise.
+
+---
+
+## 1. Exclusive fullscreen video cannot be covered
+
+**What happens.** When a video player or game renders in *exclusive* fullscreen
+(DirectX exclusive mode), Windows hands the display output to that application
+and bypasses the desktop compositor. No window — this clock included, nor any
+other program's — can appear on top of it.
+
+**What does work.** Borderless / windowed fullscreen, which is what the following
+actually use:
+
+- browsers (Netflix, YouTube, any web player) — overwhelmingly borderless
+- VLC, by default
+- mpv, by default
+- PotPlayer, by default
+- Media Player Classic
+- Windows' own Films & TV
+
+In these modes the video is an ordinary window covering the screen, so a topmost
+window stays visible. The "Keep the clock above fullscreen video" option
+re-asserts that topmost position every four seconds, which is what keeps the
+clock from being pushed behind a player's own overlay.
+
+**The supported alternative for exclusive mode.** Turn on *Behaviour → Hide the
+clock while these applications are in front* and add the player's process name
+(`vlc`, `mpv`, `PotPlayerMini64`, …). The clock hides while that program is
+active and returns when you switch away. This is the behaviour most people
+actually want: no clock over the film, clock back afterwards.
+
+**Why not a driver or an overlay.** Covering exclusive fullscreen requires a
+display filter driver or an injection into the other process. Both need kernel
+privileges or code injection, both are actively blocked by anti-cheat systems and
+Windows Defender, and both are far outside what a clock should do.
+
+---
+
+## 2. Font weight granularity
+
+GDI+ exposes **Regular** and **Bold** only. Weights of 600 and above render bold;
+below 600 renders regular. A weight of 300 and 400 look identical on screen, as do
+700 and 800.
+
+The exact weight *is* stored in the configuration, so a future DirectWrite
+renderer can honour it without a migration. Not implemented now because it would
+mean rewriting text rendering with `IDWriteTextLayout`, which is a large amount of
+unmanaged interop for a difference visible only at large sizes.
+
+---
+
+## 3. Persian text shaping
+
+The Persian line is drawn with GDI+ `DrawString` and right-to-left layout
+(`StringFormatFlags.DirectionRightToLeft`). For the strings this program produces
+— weekday names, month names, digits and separators — GDI+ shapes correctly and
+produces the expected letter joining.
+
+Limitation: GDI+ does not perform the full Unicode bidi algorithm with
+contextual reordering for mixed-direction strings. If you combine Persian text
+with Latin text *on the same line* (for example by importing a settings file with
+a custom separator containing Latin letters), the ordering of the Latin fragment
+may not be what you expect. The default formats never do this.
+
+---
+
+## 4. Clock updates follow the Windows clock, with up to 1 second of lag
+
+The widget re-reads `DateTime.Now` on its own timer rather than listening for
+system time changes. If the user changes the Windows clock, changes time zone, or
+the machine resumes from sleep across a DST boundary, the new time appears at the
+next scheduled repaint — within one second when seconds are shown, and within one
+minute when they are hidden.
+
+Deliberately not "fixed": a sub-second repaint or a time-change listener would
+break the zero-CPU idle guarantee for a discrepancy no clock user can perceive.
+
+---
+
+## 5. No code signing certificate
+
+The EXE is not signed with a commercial certificate, so Windows SmartScreen shows
+"Windows protected your PC" on first run and may warn again after an update.
+**More info → Run anyway** proceeds.
+
+Fixing this requires an EV code-signing certificate (a paid purchase and an
+identity check with the certificate authority), which cannot be done from the
+build environment. The build is fully reproducible from source for anyone who
+wants to build it themselves and sign it with their own certificate.
+
+---
+
+## 6. Settings are per Windows user and per installation folder
+
+Configuration lives in `%LOCALAPPDATA%\DesktopClock`, so it is not shared between
+Windows accounts. Two installations in different folders (or one installed and
+one portable) each keep their own settings, and each runs one instance — two
+clocks can appear on the same screen if both are started.
+
+This is intentional: it lets a portable copy on removable media coexist with an
+installed copy without either one overwriting the other's setup. It is not a
+bug, but it is a way to confuse yourself, so it is documented.
+
+---
+
+## 7. Startup registration is unavailable in portable mode
+
+Portable mode deliberately writes nothing to the registry, so *Startup → Start
+Desktop Clock when I sign in* is disabled there. Use a shortcut in
+`shell:startup` instead. The reasoning: a portable program that registers itself
+to start automatically on a machine it merely visited would be bad behaviour.
+
+---
+
+## 8. The clock is never truly invisible, by design
+
+- Window opacity cannot be set below 20%.
+- With a transparent background and no border, the *text* is still drawn.
+
+This prevents the state "the clock is running but I can see nothing and cannot
+click anything", which would otherwise require the tray icon (or a hotkey you may
+not remember) to escape. If you want the clock gone, **Hide** it: hiding also
+stops all timer activity.
+
+---
+
+## 9. Monitors are identified by device name
+
+The remembered display is stored as `\\.\DISPLAY2`. Windows assigns these names by
+adapter and port, so they are stable across reboots and disconnects — but they
+*can* change if you:
+
+- move a monitor to a different port on the graphics card,
+- change which GPU a monitor is connected to,
+- swap the primary display.
+
+When the saved name is gone, the clock falls back to the monitor containing the
+saved coordinates, then to the primary display, and **keeps the saved name and
+position** so it returns correctly if that display comes back. If you genuinely
+change ports, just drag the clock where you want it once; the new position is
+saved.
+
+---
+
+## 10. Multiple monitors with different DPI: one frame rebuild per crossing
+
+Dragging the clock from a 100% display to a 150% display rebuilds the frame at the
+new scale. This is correct and necessary, but it means that while you drag across
+the boundary there is one frame where the clock is drawn at the old size before
+the rebuild completes. It is not visible in normal use (the rebuild happens in the
+same mouse-move message) but is noted for completeness.
+
+---
+
+## 11. No auto dark/light switching
+
+The brief listed "automatic dark/light appearance" as an *optional* feature to
+evaluate. It is not implemented. Reasoning: the clock sits over arbitrary desktop
+or video content, not over a themed window, so "the Windows theme" is not the
+right signal for what is legible behind it. The three built-in presets plus the
+Cinema text style (dark outline on light glyphs) cover the real cases better than
+a theme switch would. It remains a reasonable future addition and is on the
+roadmap as a preset feature rather than a theme follower.
+
+---
+
+## 12. Verified where?
+
+See `docs/TEST_REPORT.md` for exactly which of these were tested and which were
+read from documentation. In particular, everything in this file that describes
+runtime behaviour on Windows (fullscreen compositing, DPI transitions, tray
+behaviour, hotkey conflicts) is **documented but not executed** in the
+development environment, which has no Windows desktop. The manual test checklist
+in that report lists what to confirm on a real Windows 11 machine.

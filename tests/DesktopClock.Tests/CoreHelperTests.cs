@@ -76,10 +76,10 @@ public sealed class CoreHelperTests
         uint colour = ColorUtil.FromArgb(0xFF, 0x10, 0x20, 0x30);
         uint translucent = ColorUtil.WithAlpha(colour, 0x80);
 
-        Assert.Equal(0x80, ColorUtil.Alpha(translucent));
-        Assert.Equal(0x10, ColorUtil.Red(translucent));
-        Assert.Equal(0x20, ColorUtil.Green(translucent));
-        Assert.Equal(0x30, ColorUtil.Blue(translucent));
+        Assert.Equal(0x80u, ColorUtil.Alpha(translucent));
+        Assert.Equal(0x10u, ColorUtil.Red(translucent));
+        Assert.Equal(0x20u, ColorUtil.Green(translucent));
+        Assert.Equal(0x30u, ColorUtil.Blue(translucent));
     }
 
     [Theory]
@@ -102,6 +102,7 @@ public sealed class CoreHelperTests
         Assert.False(HotkeyText.IsUsableCombination(0x02, 0x0D));   // Enter is not bindable
         Assert.True(HotkeyText.IsUsableCombination(0x06, 0x48));    // Ctrl+Alt+H
         Assert.True(HotkeyText.IsUsableCombination(0x04, 0x41));    // Shift+A
+        Assert.True(HotkeyText.IsUsableCombination(0x0A, 0x31));    // Ctrl+Shift+1
     }
 
     [Fact]
