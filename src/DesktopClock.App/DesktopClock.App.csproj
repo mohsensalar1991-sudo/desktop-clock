@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The application.
+
+    WinForms owns the process and the widget window: a borderless, per-monitor
+    DPI aware form whose background is painted with a rounded, optionally
+    translucent card and which never appears in the taskbar or Alt+Tab.
+
+    WPF is enabled for one purpose: the settings window, which needs text
+    rendering, data binding and the colour/font pickers that WinForms cannot do
+    well. Keeping them in one process means one file, one runtime and no IPC.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>DesktopClock.App</RootNamespace>
+    <AssemblyName>DesktopClock</AssemblyName>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('Assets\app.ico')">Assets\app.ico</ApplicationIcon>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+
+    <!-- Single instance, no console window, no click-once nonsense. -->
+    <StartupObject>DesktopClock.App.Program</StartupObject>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <DebugType>embedded</DebugType>
+
+    <!--
+      Publish configuration: one self-contained EXE per architecture, no
+      runtime install required, compressed. Trimming stays off because WPF
+      cannot be trimmed safely; single-file without trimming keeps the
+      executable honest.
+    -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DesktopClock.Core\DesktopClock.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Assets\app.ico" Condition="Exists('Assets\app.ico')" />
+  </ItemGroup>
+
+</Project>

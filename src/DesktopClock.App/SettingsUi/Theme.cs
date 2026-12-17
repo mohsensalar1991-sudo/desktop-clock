@@ -1,0 +1,508 @@
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using DesktopClock.Core.Formatting;
+using DesktopClock.Core.Input;
+using DesktopClock.Core.Settings;
+
+namespace DesktopClock.App.SettingsUi;
+
+/// <summary>
+/// Shared look for the settings window, and the small controls it needs.
+/// </summary>
+/// <remarks>
+/// The settings window is built in code rather than with the WinForms designer so
+/// it can be generated from the settings model and reviewed as plain source.
+/// One static theme keeps every page consistent, and the controls below exist
+/// only because the stock WinForms set has no colour swatch, no slider with a
+/// readout and no shortcut recorder.
+/// </remarks>
+internal static class Theme
+{
+    public static readonly Color Page = Color.FromArgb(0x15, 0x17, 0x1B);
+    public static readonly Color Card = Color.FromArgb(0x1E, 0x21, 0x26);
+    public static readonly Color CardHover = Color.FromArgb(0x26, 0x2A, 0x31);
+    public static readonly Color Text = Color.FromArgb(0xEB, 0xEC, 0xEF);
+    public static readonly Color Muted = Color.FromArgb(0x9A, 0x9F, 0xAA);
+    public static readonly Color Accent = Color.FromArgb(0x4C, 0x9A, 0xFF);
+    public static readonly Color Divider = Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF);
+    public static readonly Color Field = Color.FromArgb(0x24, 0x28, 0x2F);
+
+    public static readonly Font Body = new("Segoe UI", 9.75f, FontStyle.Regular, GraphicsUnit.Point);
+    public static readonly Font BodyStrong = new("Segoe UI", 9.75f, FontStyle.Bold, GraphicsUnit.Point);
+    public static readonly Font Small = new("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point);
+    public static readonly Font Heading = new("Segoe UI", 15f, FontStyle.Regular, GraphicsUnit.Point);
+    public static readonly Font SectionHeading = new("Segoe UI", 9.75f, FontStyle.Bold, GraphicsUnit.Point);
+
+    /// <summary>Applies the dark theme to a control tree, including nested containers.</summary>
+    public static void Apply(Control control)
+    {
+        switch (control)
+        {
+            case Label label:
+                label.ForeColor = label.ForeColor == Color.Empty ? Text : label.ForeColor;
+                label.BackColor = Color.Transparent;
+                break;
+
+            case CheckBox check:
+                check.ForeColor = Text;
+                check.BackColor = Color.Transparent;
+                check.FlatStyle = FlatStyle.Flat;
+                break;
+
+            case RadioButton radio:
+                radio.ForeColor = Text;
+                radio.BackColor = Color.Transparent;
+                radio.FlatStyle = FlatStyle.Flat;
+                break;
+
+            case TextBox text:
+                text.BackColor = Field;
+                text.ForeColor = Text;
+                text.BorderStyle = BorderStyle.FixedSingle;
+                break;
+
+            case ComboBox combo:
+                combo.BackColor = Field;
+                combo.ForeColor = Text;
+                combo.FlatStyle = FlatStyle.Flat;
+                break;
+
+            case ListBox list:
+                list.BackColor = Field;
+                list.ForeColor = Text;
+                list.BorderStyle = BorderStyle.FixedSingle;
+                break;
+
+            case NumericUpDown numeric:
+                numeric.BackColor = Field;
+                numeric.ForeColor = Text;
+                numeric.BorderStyle = BorderStyle.FixedSingle;
+                break;
+
+            case Button button:
+                button.FlatStyle = FlatStyle.Flat;
+                button.FlatAppearance.BorderColor = Divider;
+                button.BackColor = Card;
+                button.ForeColor = Text;
+                button.UseVisualStyleBackColor = false;
+                break;
+
+            case Panel panel:
+                panel.BackColor = panel.BackColor == Color.Empty ? Page : panel.BackColor;
+                break;
+        }
+
+        foreach (Control child in control.Controls)
+        {
+            Apply(child);
+        }
+    }
+
+    /// <summary>A rounded rectangle path for owner-drawn panels and swatches.</summary>
+    public static GraphicsPath RoundedPath(Rectangle bounds, int radius)
+    {
+        var path = new GraphicsPath();
+        int diameter = Math.Max(1, Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height)));
+
+        if (diameter <= 2)
+        {
+            path.AddRectangle(bounds);
+            return path;
+        }
+
+        var arc = new Rectangle(bounds.Location, new Size(diameter, diameter));
+        path.AddArc(arc, 180, 90);
+        arc.X = bounds.Right - diameter;
+        path.AddArc(arc, 270, 90);
+        arc.Y = bounds.Bottom - diameter;
+        path.AddArc(arc, 0, 90);
+        arc.X = bounds.Left;
+        path.AddArc(arc, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+}
+
+/// <summary>
+/// A slider with a numeric readout on its right, used for every size, opacity
+/// and spacing setting.
+/// </summary>
+internal sealed class ValueSlider : Panel
+{
+    private readonly TrackBar _track;
+    private readonly Label _readout;
+    private readonly string _suffix;
+    private readonly double _divisor;
+
+    public ValueSlider(double minimum, double maximum, double value, string suffix, Action<double> onChange, bool integral = true)
+    {
+        _suffix = suffix;
+        _divisor = integral ? 1 : 10;
+        BackColor = Color.Transparent;
+        Height = 34;
+        Width = 300;
+
+        _track = new TrackBar
+        {
+            Minimum = (int)Math.Round(minimum * _divisor),
+            Maximum = (int)Math.Round(maximum * _divisor),
+            Value = (int)Math.Round(Math.Clamp(value, minimum, maximum) * _divisor),
+            TickStyle = TickStyle.None,
+            SmallChange = 1,
+            LargeChange = Math.Max(1, (int)Math.Round((maximum - minimum) * _divisor / 10)),
+            AutoSize = false,
+            Height = 30,
+            Width = 220,
+            Location = new Point(0, 0),
+        };
+
+        _readout = new Label
+        {
+            AutoSize = false,
+            Width = 68,
+            Height = 24,
+            Location = new Point(226, 4),
+            TextAlign = ContentAlignment.MiddleRight,
+            Font = Theme.Small,
+            ForeColor = Theme.Muted,
+        };
+
+        _track.ValueChanged += (_, _) =>
+        {
+            _readout.Text = Display();
+            onChange(Value);
+        };
+
+        _readout.Text = Display();
+        Controls.Add(_track);
+        Controls.Add(_readout);
+    }
+
+    /// <summary>Current value in the caller's units.</summary>
+    public double Value => _track.Value / _divisor;
+
+    private string Display() =>
+        _divisor == 1
+            ? $"{_track.Value:0}{_suffix}"
+            : $"{_track.Value / _divisor:0.0}{_suffix}";
+}
+
+/// <summary>
+/// A button showing the current colour; clicking it opens the Windows colour
+/// dialog and keeps the configured alpha.
+/// </summary>
+internal sealed class ColorSwatchButton : Button
+{
+    private string _hex;
+
+    public ColorSwatchButton(string hex)
+    {
+        _hex = ColorUtil.ToHex(ColorUtil.ParseOr(hex, 0xFFFFFFFF));
+        Width = 130;
+        Height = 28;
+        TextAlign = ContentAlignment.MiddleLeft;
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderColor = Theme.Divider;
+        BackColor = Theme.Card;
+        ForeColor = Theme.Text;
+        Font = Theme.Body;
+        Padding = new Padding(28, 0, 0, 0);
+        Cursor = Cursors.Hand;
+        ImageAlign = ContentAlignment.MiddleLeft;
+        UpdateVisual();
+    }
+
+    /// <summary>Current value as "#AARRGGBB".</summary>
+    public string Value => _hex;
+
+    public event Action<string>? ColorChanged;
+
+    protected override void OnClick(EventArgs e)
+    {
+        base.OnClick(e);
+
+        using var dialog = new ColorDialog
+        {
+            FullOpen = true,
+            AnyColor = true,
+            Color = Color.FromArgb(ColorUtil.Red(ColorUtil.ParseOr(_hex, 0xFFFFFFFF)),
+                                   ColorUtil.Green(ColorUtil.ParseOr(_hex, 0xFFFFFFFF)),
+                                   ColorUtil.Blue(ColorUtil.ParseOr(_hex, 0xFFFFFFFF))),
+        };
+
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
+        {
+            return;
+        }
+
+        uint current = ColorUtil.ParseOr(_hex, 0xFFFFFFFF);
+        _hex = ColorUtil.ToHex(ColorUtil.FromArgb(
+            ColorUtil.Alpha(current),
+            dialog.Color.R,
+            dialog.Color.G,
+            dialog.Color.B));
+
+        UpdateVisual();
+        ColorChanged?.Invoke(_hex);
+    }
+
+    private void UpdateVisual()
+    {
+        Text = _hex;
+        uint argb = ColorUtil.ParseOr(_hex, 0xFFFFFFFF);
+
+        // A small swatch is drawn as the button's image so the alpha value stays readable.
+        var bitmap = new Bitmap(18, 18);
+        using (var graphics = Graphics.FromImage(bitmap))
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.Clear(Theme.Card);
+
+            using var path = Theme.RoundedPath(new Rectangle(1, 1, 15, 15), 3);
+            using var brush = new SolidBrush(Color.FromArgb(
+                Math.Max(40, (int)ColorUtil.Alpha(argb)),
+                ColorUtil.Red(argb),
+                ColorUtil.Green(argb),
+                ColorUtil.Blue(argb)));
+            graphics.FillPath(brush, path);
+            using var pen = new Pen(Theme.Divider);
+            graphics.DrawPath(pen, path);
+        }
+
+        Image?.Dispose();
+        Image = bitmap;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            Image?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}
+
+/// <summary>
+/// A box that records a key combination instead of typing text.
+/// </summary>
+/// <remarks>
+/// The recorder listens for true key presses, so the combination the user types
+/// is exactly the one <c>RegisterHotKey</c> receives. Escape clears the binding;
+/// Tab still moves focus so the window remains keyboard navigable.
+/// </remarks>
+internal sealed class HotkeyBox : TextBox
+{
+    private int _modifiers;
+    private int _virtualKey;
+
+    public HotkeyBox(string display)
+    {
+        ReadOnly = true;
+        Text = display;
+        ShortcutsEnabled = false;
+        Cursor = Cursors.Hand;
+        TextAlign = HorizontalAlignment.Center;
+        BackColor = Theme.Field;
+        ForeColor = Theme.Text;
+        BorderStyle = BorderStyle.FixedSingle;
+        Width = 190;
+        Height = 26;
+        Font = Theme.Body;
+    }
+
+    /// <summary>Raised with the modifier mask and virtual key; 0/0 when cleared.</summary>
+    public event Action<int, int>? HotkeyEntered;
+
+    /// <summary>Raised with a message when the combination cannot be used.</summary>
+    public event Action<string>? WarningRaised;
+
+    protected override bool IsInputKey(Keys keyData) => true;
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        e.Handled = true;
+        e.SuppressKeyPress = true;
+
+        if (e.KeyCode == Keys.Escape)
+        {
+            _modifiers = 0;
+            _virtualKey = 0;
+            Text = string.Empty;
+            HotkeyEntered?.Invoke(0, 0);
+            return;
+        }
+
+        if (e.KeyCode == Keys.Back || e.KeyCode == Keys.Delete)
+        {
+            _modifiers = 0;
+            _virtualKey = 0;
+            Text = string.Empty;
+            HotkeyEntered?.Invoke(0, 0);
+            return;
+        }
+
+        // Tab must keep working for keyboard users; it is not a bindable hotkey.
+        if (e.KeyCode == Keys.Tab)
+        {
+            e.Handled = false;
+            e.SuppressKeyPress = false;
+            base.OnKeyDown(e);
+            return;
+        }
+
+        _modifiers = ToModifierMask(e.Modifiers);
+        _virtualKey = e.KeyValue;
+
+        if (IsModifierKey(e.KeyCode))
+        {
+            Text = HotkeyText.Format(_modifiers, 0) is { Length: > 0 } partial ? partial + "…" : "…";
+            return;
+        }
+
+        Text = HotkeyText.Format(_modifiers, _virtualKey);
+        HotkeyEntered?.Invoke(_modifiers, _virtualKey);
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+
+        // When the user releases all keys, a modifier-only press is discarded rather
+        // than left as a half-entered shortcut.
+        if (IsModifierKey(e.KeyCode) && ModifierKeys == Keys.None && _virtualKey != 0)
+        {
+            HotkeyEntered?.Invoke(_modifiers, _virtualKey);
+        }
+    }
+
+    private static bool IsModifierKey(Keys key) =>
+        key is Keys.ControlKey or Keys.ShiftKey or Keys.Menu or Keys.LWin or Keys.RWin
+            or Keys.LControlKey or Keys.RControlKey or Keys.LShiftKey or Keys.RShiftKey
+            or Keys.LMenu or Keys.RMenu;
+
+    private static int ToModifierMask(Keys modifiers)
+    {
+        int mask = 0;
+        if (modifiers.HasFlag(Keys.Control))
+        {
+            mask |= HotkeyText.ModControl;
+        }
+
+        if (modifiers.HasFlag(Keys.Alt))
+        {
+            mask |= HotkeyText.ModAlt;
+        }
+
+        if (modifiers.HasFlag(Keys.Shift))
+        {
+            mask |= HotkeyText.ModShift;
+        }
+
+        return mask;
+    }
+}
+
+/// <summary>A card-style container that draws a rounded background.</summary>
+internal sealed class CardPanel : Panel
+{
+    public CardPanel()
+    {
+        DoubleBuffered = true;
+        BackColor = Color.Transparent;
+        Padding = new Padding(16, 14, 16, 12);
+    }
+
+    public int Radius { get; set; } = 10;
+
+    public bool Fill { get; set; } = true;
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+
+        if (!Fill)
+        {
+            return;
+        }
+
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Theme.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), Radius);
+        using var brush = new SolidBrush(Theme.Card);
+        e.Graphics.FillPath(brush, path);
+
+        using var pen = new Pen(Theme.Divider);
+        e.Graphics.DrawPath(pen, path);
+    }
+}
+
+/// <summary>Navigation entry: a glyph plus a caption, highlighted when selected.</summary>
+internal sealed class NavButton : Button
+{
+    private readonly string _glyph;
+    private bool _selected;
+
+    public NavButton(string glyph, string caption)
+    {
+        _glyph = glyph;
+        Text = caption;
+        Height = 38;
+        Dock = DockStyle.Top;
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        TextAlign = ContentAlignment.MiddleLeft;
+        Padding = new Padding(14, 0, 0, 0);
+        Font = Theme.Body;
+        Cursor = Cursors.Hand;
+        ForeColor = Theme.Muted;
+        BackColor = Color.Transparent;
+    }
+
+    public bool Selected
+    {
+        get => _selected;
+        set
+        {
+            _selected = value;
+            BackColor = value ? Theme.CardHover : Color.Transparent;
+            ForeColor = value ? Theme.Text : Theme.Muted;
+            Font = value ? Theme.BodyStrong : Theme.Body;
+            Invalidate();
+        }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+
+        // A flat button has no selection state of its own, so a left accent bar is
+        // the indicator. The glyph is drawn separately from the caption.
+        if (_selected)
+        {
+            using var brush = new SolidBrush(Theme.Accent);
+            e.Graphics.FillRectangle(brush, new Rectangle(0, 6, 3, Height - 12));
+        }
+
+        TextRenderer.DrawText(
+            e.Graphics,
+            _glyph,
+            _glyphFont ??= new Font("Segoe Fluent Icons, Segoe MDL2 Assets", 10f),
+            new Rectangle(Width - 30, 0, 24, Height),
+            _selected ? Theme.Accent : Theme.Muted,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _glyphFont?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+
+    private Font? _glyphFont;
+}

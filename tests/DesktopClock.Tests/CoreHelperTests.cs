@@ -1,0 +1,229 @@
+using DesktopClock.Core.Calendar;
+using DesktopClock.Core.Formatting;
+using DesktopClock.Core.Input;
+using DesktopClock.Core.Settings;
+using Xunit;
+
+namespace DesktopClock.Tests;
+
+/// <summary>
+/// Helpers that do not need a Windows desktop: numerals, colours, hotkey text,
+/// enum captions and preset application.
+/// </summary>
+public sealed class CoreHelperTests
+{
+    [Fact]
+    public void NumeralConversionIsReversible()
+    {
+        const string latin = "12:45:32 / 1405";
+        string persian = NumeralConverter.Convert(latin, NumeralSystem.Persian);
+
+        Assert.Equal("۱۲:۴۵:۳۲ / ۱۴۰۵", persian);
+        Assert.Equal(latin, NumeralConverter.ToLatinDigits(persian));
+    }
+
+    [Fact]
+    public void LatinConversionIsANoOp()
+    {
+        const string text = "2026-12-17";
+        Assert.Equal(text, NumeralConverter.Convert(text, NumeralSystem.Latin));
+    }
+
+    [Fact]
+    public void DigitsAreZeroPaddedBeforeConversion()
+    {
+        Assert.Equal("۰۰۰۷", NumeralConverter.Digits(7, 4, NumeralSystem.Persian));
+        Assert.Equal("0007", NumeralConverter.Digits(7, 4, NumeralSystem.Latin));
+    }
+
+    [Theory]
+    [InlineData("#FFFFFFFF", 0xFFFFFFFFu)]
+    [InlineData("#00000000", 0x00000000u)]
+    [InlineData("#80FF0000", 0x80FF0000u)]
+    [InlineData("FF00FF00", 0xFF00FF00u)]
+    [InlineData("#FFFFFF", 0xFFFFFFFFu)]
+    [InlineData("123456", 0xFF123456u)]
+    public void ParsesColours(string text, uint expected)
+    {
+        Assert.True(ColorUtil.TryParse(text, out uint argb));
+        Assert.Equal(expected, argb);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("#")]
+    [InlineData("#12345")]
+    [InlineData("#GGGGGG")]
+    [InlineData("nonsense")]
+    [InlineData(null)]
+    public void RejectsBadColours(string? text)
+    {
+        Assert.False(ColorUtil.TryParse(text, out _));
+    }
+
+    [Fact]
+    public void ColourRoundTripsThroughHex()
+    {
+        uint colour = ColorUtil.FromArgb(0x7F, 0x12, 0x34, 0x56);
+        Assert.Equal("#7F123456", ColorUtil.ToHex(colour));
+        Assert.True(ColorUtil.TryParse(ColorUtil.ToHex(colour), out uint parsed));
+        Assert.Equal(colour, parsed);
+    }
+
+    [Fact]
+    public void AlphaReplacementKeepsRgb()
+    {
+        uint colour = ColorUtil.FromArgb(0xFF, 0x10, 0x20, 0x30);
+        uint translucent = ColorUtil.WithAlpha(colour, 0x80);
+
+        Assert.Equal(0x80, ColorUtil.Alpha(translucent));
+        Assert.Equal(0x10, ColorUtil.Red(translucent));
+        Assert.Equal(0x20, ColorUtil.Green(translucent));
+        Assert.Equal(0x30, ColorUtil.Blue(translucent));
+    }
+
+    [Theory]
+    [InlineData(0x06, 0x48, "Ctrl+Alt+H")]
+    [InlineData(0x02, 0x43, "Ctrl+C")]
+    [InlineData(0x09, 0x7B, "Ctrl+Alt+Shift+Win+F12")]
+    [InlineData(0x00, 0x70, "F1")]
+    [InlineData(0x00, 0x00, "")]
+    public void FormatsHotkeys(int modifiers, int key, string expected)
+    {
+        Assert.Equal(expected, HotkeyText.Format(modifiers, key));
+    }
+
+    [Fact]
+    public void RecenterRejectsModifierOnlyOrBareKeys()
+    {
+        Assert.False(HotkeyText.IsUsableCombination(0, 0x41));      // no modifier
+        Assert.False(HotkeyText.IsUsableCombination(0x02, 0));      // no key
+        Assert.False(HotkeyText.IsUsableCombination(0x01, 0x41));   // Alt alone is a system gesture
+        Assert.False(HotkeyText.IsUsableCombination(0x02, 0x0D));   // Enter is not bindable
+        Assert.True(HotkeyText.IsUsableCombination(0x06, 0x48));    // Ctrl+Alt+H
+        Assert.True(HotkeyText.IsUsableCombination(0x04, 0x41));    // Shift+A
+    }
+
+    [Fact]
+    public void EveryEnumValueHasACaption()
+    {
+        foreach (var value in Enum.GetValues<PersianDateFormat>())
+        {
+            Assert.False(string.IsNullOrWhiteSpace(EnumDisplay.Describe(value)));
+        }
+
+        foreach (var value in Enum.GetValues<GregorianDateFormat>())
+        {
+            Assert.False(string.IsNullOrWhiteSpace(EnumDisplay.Describe(value)));
+        }
+
+        foreach (var value in Enum.GetValues<BackgroundMode>())
+        {
+            Assert.False(string.IsNullOrWhiteSpace(EnumDisplay.Describe(value)));
+        }
+
+        foreach (var value in Enum.GetValues<TextStyle>())
+        {
+            Assert.False(string.IsNullOrWhiteSpace(EnumDisplay.Describe(value)));
+        }
+
+        foreach (var value in Enum.GetValues<MonitorTarget>())
+        {
+            Assert.False(string.IsNullOrWhiteSpace(EnumDisplay.Describe(value)));
+        }
+    }
+
+    [Fact]
+    public void PresetsApplyEveryLookValue()
+    {
+        var settings = DefaultSettings.Create();
+
+        foreach (var preset in DefaultSettings.CreateBuiltInPresets())
+        {
+            preset.ApplyTo(settings);
+
+            Assert.Equal(preset.BackgroundMode, settings.Appearance.BackgroundMode);
+            Assert.Equal(preset.BackgroundColor, settings.Appearance.BackgroundColor);
+            Assert.Equal(preset.CornerRadius, settings.Appearance.CornerRadius);
+            Assert.Equal(preset.ClockColor, settings.Clock.Color);
+            Assert.Equal(preset.ClockFontSize, settings.Clock.FontSize);
+            Assert.Equal(preset.PersianDateColor, settings.Dates.Persian.Color);
+            Assert.Equal(preset.GregorianDateColor, settings.Dates.Gregorian.Color);
+            Assert.Equal(preset.Name, settings.ActivePreset);
+        }
+    }
+
+    [Fact]
+    public void MinimalPresetIsGenuinelyTransparent()
+    {
+        var settings = DefaultSettings.Create();
+        DefaultSettings.CreateBuiltInPresets().First(p => p.Name == DefaultSettings.MinimalPresetName).ApplyTo(settings);
+
+        Assert.Equal(BackgroundMode.Transparent, settings.Appearance.BackgroundMode);
+        Assert.False(settings.Appearance.ShowBorder);
+        Assert.Equal(0, settings.Appearance.CornerRadius);
+    }
+
+    [Fact]
+    public void BuildingAPresetFromSettingsCapturesTheLook()
+    {
+        var settings = DefaultSettings.Create();
+        settings.Clock.Color = "#FF00FF00";
+        settings.Appearance.Padding = 7;
+
+        var preset = AppearancePreset.FromSettings("Mine", settings);
+
+        Assert.Equal("#FF00FF00", preset.ClockColor);
+        Assert.Equal(7, preset.Padding);
+        Assert.False(preset.IsBuiltIn);
+        Assert.Equal(settings.Clock.FontWeight, preset.FontWeights.Clock);
+    }
+
+    [Fact]
+    public void RestoringDefaultsIsComplete()
+    {
+        var settings = DefaultSettings.Create();
+        settings.Clock.ShowSeconds = false;
+        settings.Appearance.Padding = 3;
+        settings.Window.ClickThrough = true;
+
+        DefaultSettings.RestoreDefaults(settings);
+
+        Assert.True(settings.Clock.ShowSeconds);
+        Assert.NotEqual(3, settings.Appearance.Padding);
+        Assert.False(settings.Window.ClickThrough);
+    }
+
+    [Fact]
+    public void AnyTimeOfDayProducesANonEmptyPersianDate()
+    {
+        var settings = new PersianDateSettings();
+        for (int hour = 0; hour < 24; hour++)
+        {
+            string text = ClockTextFormatter.FormatPersianDate(new DateTime(2026, 3, 20, hour, 0, 0), settings);
+            Assert.False(string.IsNullOrWhiteSpace(text));
+        }
+
+        // 20 March 2026 is Nowruz: 1 Farvardin 1405.
+        Assert.StartsWith("۱ فروردین ۱۴۰۵", ClockTextFormatter.FormatPersianDate(new DateTime(2026, 3, 21), settings), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PersianNewYearTransitionIsOneDay()
+    {
+        var beforeNowruz = JalaliCalendar.FromGregorian(new DateOnly(2026, 3, 20));
+        var onNowruz = JalaliCalendar.FromGregorian(new DateOnly(2026, 3, 21));
+
+        Assert.Equal(new JalaliDate(1404, 12, 29), beforeNowruz);
+        Assert.Equal(new JalaliDate(1405, 1, 1), onNowruz);
+    }
+
+    [Fact]
+    public void GregorianNewYearTransitionIsDisplayed()
+    {
+        var settings = new GregorianDateSettings { Format = GregorianDateFormat.Iso, Numerals = NumeralSystem.Latin };
+
+        Assert.Equal("2025-12-31", ClockTextFormatter.FormatGregorianDate(new DateTime(2025, 12, 31), settings));
+        Assert.Equal("2026-01-01", ClockTextFormatter.FormatGregorianDate(new DateTime(2026, 1, 1), settings));
+    }
+}

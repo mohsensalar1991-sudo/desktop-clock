@@ -1,0 +1,733 @@
+using System.ComponentModel;
+using System.Drawing;
+using System.Drawing.Imaging;
+using DesktopClock.App.Native;
+using DesktopClock.App.Rendering;
+using DesktopClock.App.Services;
+using DesktopClock.Core.Formatting;
+using DesktopClock.Core.Logging;
+using DesktopClock.Core.Settings;
+
+namespace DesktopClock.App.Widget;
+
+/// <summary>
+/// The desktop clock itself: a layered, borderless, per-monitor DPI aware window
+/// that shows the time and dates and nothing else.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The window is created with <c>CreateParams</c> so it never appears in the
+/// taskbar or Alt+Tab, and it never activates: clicking the clock must not take
+/// keyboard focus from the video the user is watching. Painting does not go
+/// through WM_PAINT at all — each frame is rendered into a 32bpp ARGB bitmap and
+/// handed to <c>UpdateLayeredWindow</c>, which is what provides true per-pixel
+/// transparency and a genuinely semi-transparent rounded card.
+/// </para>
+/// <para>
+/// The ticker is one-shot and re-armed to the next boundary the display can
+/// actually change at: once a second with seconds shown, once a minute without.
+/// Nothing polls, and an unchanged frame is not re-rendered.
+/// </para>
+/// </remarks>
+public sealed class WidgetForm : Form
+{
+    private readonly ClockRenderer _renderer;
+    private readonly ILog _log;
+    private readonly WindowManager _window;
+    private readonly Timer _ticker;
+    private readonly Timer _topmostKeeper;
+    private readonly Timer _persistPositionTimer;
+    private readonly Timer _displayChangeSettleTimer;
+
+    private AppSettings _settings;
+    private WidgetFrame? _frame;
+    private Bitmap? _surface;
+    private string _lastSignature = string.Empty;
+    private float _scale = 1f;
+    private bool _dragging;
+    private bool _dragMoved;
+    private Point _dragOffset;
+    private bool _shown;
+    private bool _hiddenByUser;
+    private bool _hiddenForApplication;
+    private bool _suppressPersist;
+    private bool _rendering;
+    private ContextMenuStrip? _contextMenu;
+
+    public WidgetForm(AppSettings settings, ClockRenderer renderer, ILog log)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(renderer);
+
+        _settings = settings;
+        _renderer = renderer;
+        _log = log ?? NullLog.Instance;
+
+        SetStyle(ControlStyles.Opaque, true);
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        MinimizeBox = false;
+        MaximizeBox = false;
+        ShowIcon = false;
+        Text = "Desktop Clock";
+        AutoScaleMode = AutoScaleMode.None;
+        BackColor = Color.Black;
+
+        _window = new WindowManager(Handle);
+
+        _ticker = new Timer { Interval = 1000 };
+        _ticker.Tick += OnTick;
+
+        // Another topmost window (a player entering fullscreen, an overlay) can be
+        // placed above ours. Re-asserting the topmost band every few seconds is the
+        // cheapest reliable countermeasure: one SetWindowPos, no focus change.
+        _topmostKeeper = new Timer { Interval = 4000 };
+        _topmostKeeper.Tick += OnKeepTopmost;
+
+        _persistPositionTimer = new Timer { Interval = 700 };
+        _persistPositionTimer.Tick += OnPersistPositionTick;
+
+        _displayChangeSettleTimer = new Timer { Interval = 400 };
+        _displayChangeSettleTimer.Tick += OnDisplaySettled;
+    }
+
+    /// <summary>Raised when the user asks for the settings window.</summary>
+    public event Action? SettingsRequested;
+
+    /// <summary>Raised when the user asks to quit.</summary>
+    public event Action? ExitRequested;
+
+    /// <summary>Raised when a state that must be persisted immediately changed.</summary>
+    public event Action? StateChanged;
+
+    /// <summary>The monitor the widget is currently on.</summary>
+    public MonitorInfo? CurrentMonitor { get; private set; }
+
+    /// <summary>Physical pixel bounds of the clock on the virtual desktop.</summary>
+    public Rectangle WidgetBounds { get; private set; }
+
+    /// <summary>True when the clock is on screen (not hidden by the user or by auto-hide).</summary>
+    public bool IsWidgetVisible => _shown && !_hiddenByUser && !_hiddenForApplication;
+
+    /// <summary>True when the user chose to hide the clock.</summary>
+    public bool IsHiddenByUser => _hiddenByUser;
+
+    /// <summary>Creates the native window without showing it.</summary>
+    public void EnsureHandle() => _ = Handle;
+
+    /// <summary>Adopts a new settings object (after Apply or Cancel in the settings window).</summary>
+    public void ApplySettings(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        _settings = settings;
+        _window.ApplyWidgetStyles(noActivate: true);
+        _window.ApplyWindowCorners(rounded: settings.Appearance.CornerRadius > 2);
+        _window.SetTopmost(settings.Window.AlwaysOnTop);
+        ApplyClickThrough();
+        RequestRender(force: true);
+        UpdateVisibility();
+    }
+
+    /// <summary>Restores the saved position, applies window styles, and shows the clock.</summary>
+    public void Initialize()
+    {
+        _window.ApplyWidgetStyles(noActivate: true);
+        _window.ApplyWindowCorners(rounded: _settings.Appearance.CornerRadius > 2);
+        _window.SetTopmost(_settings.Window.AlwaysOnTop);
+        ApplyClickThrough();
+
+        _hiddenByUser = !_settings.Window.Visible;
+        PlaceAtSavedPosition();
+        RequestRender(force: true);
+
+        _shown = true;
+        UpdateVisibility();
+
+        _ticker.Start();
+        if (_settings.Startup.RaiseOverFullscreen)
+        {
+            _topmostKeeper.Start();
+        }
+    }
+
+    /// <summary>Shows or hides the clock without ending the process.</summary>
+    public void SetUserVisible(bool visible)
+    {
+        _hiddenByUser = !visible;
+        _settings.Window.Visible = visible;
+        UpdateVisibility();
+
+        if (visible)
+        {
+            RequestRender(force: true);
+            if (_settings.Startup.RaiseOverFullscreen && _settings.Window.AlwaysOnTop)
+            {
+                _topmostKeeper.Start();
+            }
+        }
+
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>Toggles the clock, as the tray menu and hotkey do.</summary>
+    public void ToggleUserVisible() => SetUserVisible(!IsWidgetVisible);
+
+    /// <summary>Called by the auto-hide feature when a watched application takes the foreground.</summary>
+    public void SetHiddenForApplication(bool hidden)
+    {
+        if (_hiddenForApplication == hidden)
+        {
+            return;
+        }
+
+        _hiddenForApplication = hidden;
+        UpdateVisibility();
+        if (!hidden)
+        {
+            RequestRender(force: true);
+        }
+    }
+
+    /// <summary>Applies the click-through setting to the native window.</summary>
+    public void ApplyClickThrough()
+    {
+        _window.SetClickThrough(_settings.Window.ClickThrough);
+    }
+
+    /// <summary>Recomputes the frame and pushes it to the screen when it changed.</summary>
+    public void RequestRender(bool force = false)
+    {
+        if (IsDisposed || _rendering)
+        {
+            return;
+        }
+
+        _rendering = true;
+        try
+        {
+            uint dpi = _window.GetCurrentMonitorDpi();
+            _scale = dpi / 96f;
+
+            var monitors = MonitorService.GetMonitors();
+            var (monitor, preferredAvailable) = ResolveTargetMonitor(monitors, WidgetBounds.Width > 0 ? WidgetBounds : null);
+            CurrentMonitor = monitor;
+
+            var frame = _renderer.Build(DateTime.Now, _settings, _scale, monitor.WorkArea.Width);
+            string signature = frame.Signature;
+
+            if (!force && signature == _lastSignature && _surface is not null)
+            {
+                return;
+            }
+
+            _frame = frame;
+            _lastSignature = signature;
+
+            if (_surface is null || _surface.Width != frame.Width || _surface.Height != frame.Height)
+            {
+                _surface?.Dispose();
+                _surface = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppArgb);
+            }
+
+            using (var graphics = Graphics.FromImage(_surface))
+            {
+                _renderer.Paint(graphics, frame);
+            }
+
+            var position = ComputePosition(monitor, frame);
+            Push(position, preferredAvailable);
+        }
+        catch (Exception ex) when (ex is ExternalException or ArgumentException or OutOfMemoryException or InvalidOperationException)
+        {
+            _log.Error("Rendering the clock widget failed.", ex);
+        }
+        finally
+        {
+            _rendering = false;
+        }
+    }
+
+    private void Push(Point position, bool preferredMonitorAvailable)
+    {
+        if (_surface is null || !_shown)
+        {
+            WidgetBounds = new Rectangle(position.X, position.Y, _surface?.Width ?? 1, _surface?.Height ?? 1);
+            return;
+        }
+
+        int opacity = (int)Math.Round(Math.Clamp(_settings.Appearance.WindowOpacity, 20, 100) * 2.55);
+        bool updated = LayeredWindow.Apply(Handle, _surface, position.X, position.Y, (byte)Math.Clamp(opacity, 1, 255));
+
+        if (!updated)
+        {
+            _log.Warn($"UpdateLayeredWindow failed for {_surface.Width}x{_surface.Height} at {position.X},{position.Y}.");
+        }
+
+        WidgetBounds = new Rectangle(position.X, position.Y, _surface.Width, _surface.Height);
+
+        if (!preferredMonitorAvailable)
+        {
+            _log.Warn($"The remembered display \"{_settings.Monitor.TargetDeviceName}\" is not connected; showing the clock on {CurrentMonitor?.DeviceName} until it returns.");
+        }
+    }
+
+    private Point ComputePosition(MonitorInfo monitor, WidgetFrame frame)
+    {
+        int x;
+        int y;
+
+        if (_settings.Monitor.X is int savedX && _settings.Monitor.Y is int savedY)
+        {
+            x = savedX;
+            y = savedY;
+        }
+        else
+        {
+            var corner = MonitorService.GetDefaultPosition(
+                monitor,
+                frame.Width,
+                frame.Height,
+                _settings.Monitor.DefaultMarginRight,
+                _settings.Monitor.DefaultMarginTop);
+            x = corner.X;
+            y = corner.Y;
+        }
+
+        if (_settings.Monitor.KeepOnScreen)
+        {
+            // A resolution change or an unplugged display can leave the remembered
+            // point outside every work area; clamping is what keeps the clock
+            // reachable instead of invisible off-screen.
+            var clamped = MonitorService.EnsureVisible(new Rectangle(x, y, frame.Width, frame.Height), monitor);
+            x = clamped.X;
+            y = clamped.Y;
+        }
+
+        return new Point(x, y);
+    }
+
+    private (MonitorInfo Monitor, bool PreferredAvailable) ResolveTargetMonitor(IReadOnlyList<MonitorInfo> monitors, Rectangle? current)
+    {
+        bool preferPrimary = _settings.Monitor.Target == MonitorTarget.Primary;
+        string? target = preferPrimary ? null : _settings.Monitor.TargetDeviceName;
+
+        Rectangle? savedBounds = _settings.Monitor.X is int sx && _settings.Monitor.Y is int sy
+            ? new Rectangle(sx, sy, Math.Max(1, current?.Width ?? 1), Math.Max(1, current?.Height ?? 1))
+            : current;
+
+        return MonitorService.ResolveMonitor(monitors, target, savedBounds, preferPrimary);
+    }
+
+    /// <summary>Puts the clock back on its remembered display and position.</summary>
+    public void PlaceAtSavedPosition()
+    {
+        var monitors = MonitorService.GetMonitors();
+        var (monitor, available) = ResolveTargetMonitor(monitors, null);
+        CurrentMonitor = monitor;
+
+        if (!available)
+        {
+            // The preferred display is gone. Show somewhere reachable, but leave the
+            // remembered coordinates alone so the clock returns when it comes back.
+            var fallback = MonitorService.GetDefaultPosition(
+                monitor,
+                1,
+                1,
+                _settings.Monitor.DefaultMarginRight,
+                _settings.Monitor.DefaultMarginTop);
+
+            _suppressPersist = true;
+            try
+            {
+                _settings.Monitor.X = fallback.X;
+                _settings.Monitor.Y = fallback.Y;
+            }
+            finally
+            {
+                _suppressPersist = false;
+            }
+        }
+    }
+
+    /// <summary>Reacts to WM_DISPLAYCHANGE and WM_DPICHANGED.</summary>
+    public void OnDisplayChanged()
+    {
+        if (_suppressPersist)
+        {
+            return;
+        }
+
+        // During a mode change EnumDisplayMonitors can still report the old
+        // geometry, so the actual re-layout waits a fraction of a second.
+        _displayChangeSettleTimer.Stop();
+        _displayChangeSettleTimer.Start();
+    }
+
+    private void OnDisplaySettled(object? sender, EventArgs e)
+    {
+        _displayChangeSettleTimer.Stop();
+
+        float previousScale = _scale;
+        if (_settings.Monitor.Target is MonitorTarget.Automatic or MonitorTarget.Specific)
+        {
+            PlaceAtSavedPosition();
+        }
+
+        _window.ApplyWidgetStyles(noActivate: true);
+        RequestRender(force: true);
+
+        if (Math.Abs(previousScale - _scale) > 0.001f)
+        {
+            _log.Info($"Display configuration changed; DPI scale is now {_scale:0.##}.");
+        }
+    }
+
+    private void UpdateVisibility()
+    {
+        bool shouldShow = _shown && !_hiddenByUser && !_hiddenForApplication;
+
+        if (shouldShow)
+        {
+            _window.SetVisible(true);
+            if (_settings.Window.AlwaysOnTop)
+            {
+                _window.RaiseTopmost();
+            }
+
+            _ticker.Start();
+            return;
+        }
+
+        _window.SetVisible(false);
+        _ticker.Stop();
+        _topmostKeeper.Stop();
+    }
+
+    private void OnTick(object? sender, EventArgs e)
+    {
+        _ticker.Stop();
+
+        try
+        {
+            RequestRender();
+            _ticker.Interval = Math.Clamp(
+                ClockTextFormatter.NextUpdateDelay(DateTime.Now, _settings),
+                200,
+                60000);
+        }
+        finally
+        {
+            _ticker.Start();
+        }
+    }
+
+    private void OnKeepTopmost(object? sender, EventArgs e)
+    {
+        if (_settings.Window.AlwaysOnTop && IsWidgetVisible)
+        {
+            _window.RaiseTopmost();
+        }
+    }
+
+    private void OnPersistPositionTick(object? sender, EventArgs e)
+    {
+        _persistPositionTimer.Stop();
+
+        if (_suppressPersist || WidgetBounds.Width <= 0)
+        {
+            return;
+        }
+
+        bool changed = _settings.Monitor.X != WidgetBounds.X || _settings.Monitor.Y != WidgetBounds.Y;
+        _settings.Monitor.X = WidgetBounds.X;
+        _settings.Monitor.Y = WidgetBounds.Y;
+
+        if (CurrentMonitor is { } monitor)
+        {
+            changed |= !string.Equals(_settings.Monitor.TargetDeviceName, monitor.DeviceName, StringComparison.OrdinalIgnoreCase);
+            _settings.Monitor.TargetDeviceName = monitor.DeviceName;
+            _settings.Monitor.TargetFriendlyName = monitor.FriendlyName;
+        }
+
+        if (changed)
+        {
+            StateChanged?.Invoke();
+        }
+    }
+
+    // ------------------------------------------------------------------ dragging
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+
+        if (e.Button != MouseButtons.Left || _settings.Window.PositionLocked || _settings.Window.ClickThrough)
+        {
+            return;
+        }
+
+        var (cursorX, cursorY) = WindowManager.GetCursorPosition();
+        _dragOffset = new Point(cursorX - WidgetBounds.X, cursorY - WidgetBounds.Y);
+        _dragging = true;
+        _dragMoved = false;
+        Capture = true;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+
+        if (!_dragging || _surface is null || _frame is null)
+        {
+            return;
+        }
+
+        var (cursorX, cursorY) = WindowManager.GetCursorPosition();
+        int newX = cursorX - _dragOffset.X;
+        int newY = cursorY - _dragOffset.Y;
+        _dragMoved |= Math.Abs(newX - WidgetBounds.X) > 1 || Math.Abs(newY - WidgetBounds.Y) > 1;
+
+        // Dragging onto a display with a different scale changes the bitmap size, so
+        // the frame has to be rebuilt; between displays of equal scale it is reused.
+        var monitors = MonitorService.GetMonitors();
+        var monitor = MonitorService.GetMonitorAt(monitors, cursorX, cursorY);
+        float scale = monitor.Dpi / 96f;
+
+        if (Math.Abs(scale - _scale) > 0.001f)
+        {
+            _scale = scale;
+            var rebuilt = _renderer.Build(DateTime.Now, _settings, _scale, monitor.WorkArea.Width);
+            _frame = rebuilt;
+            _lastSignature = rebuilt.Signature;
+            _surface.Dispose();
+            _surface = new Bitmap(rebuilt.Width, rebuilt.Height, PixelFormat.Format32bppArgb);
+            using var graphics = Graphics.FromImage(_surface);
+            _renderer.Paint(graphics, rebuilt);
+            _window.ApplyWindowCorners(rounded: _settings.Appearance.CornerRadius > 2);
+        }
+
+        WidgetBounds = new Rectangle(newX, newY, _surface.Width, _surface.Height);
+        int opacity = (int)Math.Round(Math.Clamp(_settings.Appearance.WindowOpacity, 20, 100) * 2.55);
+        _ = LayeredWindow.Apply(Handle, _surface, newX, newY, (byte)Math.Clamp(opacity, 1, 255));
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+
+        if (!_dragging)
+        {
+            return;
+        }
+
+        _dragging = false;
+        Capture = false;
+
+        if (!_dragMoved)
+        {
+            return;
+        }
+
+        if (_settings.Monitor.KeepOnScreen && _surface is not null)
+        {
+            var monitors = MonitorService.GetMonitors();
+            var monitor = MonitorService.GetMonitorAt(
+                monitors,
+                WidgetBounds.Left + (WidgetBounds.Width / 2),
+                WidgetBounds.Top + (WidgetBounds.Height / 2));
+
+            var clamped = MonitorService.EnsureVisible(WidgetBounds, monitor);
+            if (clamped.Location != WidgetBounds.Location)
+            {
+                WidgetBounds = clamped;
+                int opacity = (int)Math.Round(Math.Clamp(_settings.Appearance.WindowOpacity, 20, 100) * 2.55);
+                _ = LayeredWindow.Apply(Handle, _surface, clamped.X, clamped.Y, (byte)Math.Clamp(opacity, 1, 255));
+            }
+        }
+
+        // Persisting immediately means a crash or a power cut right after a move
+        // cannot cost the user their position.
+        _settings.Monitor.X = WidgetBounds.X;
+        _settings.Monitor.Y = WidgetBounds.Y;
+        if (CurrentMonitor is { } current)
+        {
+            _settings.Monitor.TargetDeviceName = current.DeviceName;
+            _settings.Monitor.TargetFriendlyName = current.FriendlyName;
+        }
+
+        StateChanged?.Invoke();
+    }
+
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        SettingsRequested?.Invoke();
+    }
+
+    // ------------------------------------------------------------ context menu
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (_contextMenu is null)
+        {
+            _contextMenu = BuildContextMenu();
+            ContextMenuStrip = _contextMenu;
+        }
+    }
+
+    private ContextMenuStrip BuildContextMenu()
+    {
+        var menu = new ContextMenuStrip { ShowImageMargin = false };
+
+        var settingsItem = new ToolStripMenuItem("Settings…");
+        settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
+
+        var toggleItem = new ToolStripMenuItem("Hide clock");
+        toggleItem.Click += (_, _) => ToggleUserVisible();
+
+        var lockItem = new ToolStripMenuItem("Lock position") { CheckOnClick = true };
+        lockItem.Click += (_, _) =>
+        {
+            _settings.Window.PositionLocked = lockItem.Checked;
+            StateChanged?.Invoke();
+        };
+
+        var topmostItem = new ToolStripMenuItem("Always on top") { CheckOnClick = true };
+        topmostItem.Click += (_, _) =>
+        {
+            _settings.Window.AlwaysOnTop = topmostItem.Checked;
+            _window.SetTopmost(topmostItem.Checked);
+            if (topmostItem.Checked && _settings.Startup.RaiseOverFullscreen)
+            {
+                _topmostKeeper.Start();
+            }
+            else
+            {
+                _topmostKeeper.Stop();
+            }
+
+            StateChanged?.Invoke();
+        };
+
+        var clickThroughItem = new ToolStripMenuItem("Click-through") { CheckOnClick = true };
+        clickThroughItem.Click += (_, _) =>
+        {
+            _settings.Window.ClickThrough = clickThroughItem.Checked;
+            ApplyClickThrough();
+            StateChanged?.Invoke();
+        };
+
+        var exitItem = new ToolStripMenuItem("Exit");
+        exitItem.Click += (_, _) => ExitRequested?.Invoke();
+
+        menu.Items.AddRange(
+        [
+            settingsItem,
+            new ToolStripSeparator(),
+            toggleItem,
+            lockItem,
+            topmostItem,
+            clickThroughItem,
+            new ToolStripSeparator(),
+            exitItem,
+        ]);
+
+        menu.Opening += (_, _) =>
+        {
+            toggleItem.Text = IsWidgetVisible ? "Hide clock" : "Show clock";
+            lockItem.Checked = _settings.Window.PositionLocked;
+            topmostItem.Checked = _settings.Window.AlwaysOnTop;
+            clickThroughItem.Checked = _settings.Window.ClickThrough;
+        };
+
+        return menu;
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams parameters = base.CreateParams;
+            parameters.ClassName = AppEnvironment.ClassName;
+
+            // A layered tool window with no caption: no taskbar button, no Alt+Tab
+            // entry, and no focus stealing when clicked.
+            parameters.ExStyle |= NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_NOACTIVATE;
+            parameters.ExStyle &= ~NativeMethods.WS_EX_APPWINDOW;
+            return parameters;
+        }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        switch (m.Msg)
+        {
+            case NativeMethods.WM_DISPLAYCHANGE:
+            case NativeMethods.WM_DPICHANGED:
+                OnDisplayChanged();
+                break;
+
+            case NativeMethods.WM_NCHITTEST:
+                // The window is exactly the size of the card, so a normal client hit
+                // is right; HTTRANSPARENT keeps the widget inert in click-through mode.
+                m.Result = _settings.Window.ClickThrough
+                    ? new IntPtr(-1) // HTTRANSPARENT
+                    : new IntPtr(1); // HTCLIENT
+                return;
+
+            case AppEnvironment.WmShowFromSecondInstance:
+                SetUserVisible(true);
+                SettingsRequested?.Invoke();
+                return;
+
+            case NativeMethods.WM_SETTINGCHANGE:
+                // A theme, accent or font change alters tray metrics and text fallback;
+                // re-render so nothing stale stays on screen.
+                MobileRedraw();
+                break;
+        }
+
+        base.WndProc(ref m);
+    }
+
+    /// <summary>Queues one repaint after a system setting change.</summary>
+    private void MobileRedraw()
+    {
+        _lastSignature = string.Empty;
+        _ticker.Interval = 250;
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        // There is no close button; a plain WM_CLOSE (Alt+F4 at the wrong moment)
+        // must not silently kill the app.
+        if (e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        base.OnFormClosing(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _ticker.Stop();
+            _ticker.Dispose();
+            _topmostKeeper.Stop();
+            _topmostKeeper.Dispose();
+            _persistPositionTimer.Stop();
+            _persistPositionTimer.Dispose();
+            _displayChangeSettleTimer.Stop();
+            _displayChangeSettleTimer.Dispose();
+            _contextMenu?.Dispose();
+            _surface?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}
