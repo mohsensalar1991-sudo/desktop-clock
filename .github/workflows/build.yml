@@ -49,8 +49,9 @@ jobs:
         shell: bash
         run: |
           echo "--- failing test names ---"
-          grep -o 'TestName="[^"]*" outcome="Failed"' **/test-results.trx 2>/dev/null || true
-          grep -B2 -A12 'Failure' **/test-results.trx 2>/dev/null | head -120 || true
+          find . -name 'test-results.trx' -print -exec sh -c 'grep -o "testName=\"[^\"]*\"" "$1" | sort -u | head -40' _ {} \;
+          echo "--- failure messages ---"
+          find . -name 'test-results.trx' -exec sh -c 'grep -o "<Message>[^<]*" "$1" | head -40' _ {} \;
 
       - name: Upload test results
         if: always()

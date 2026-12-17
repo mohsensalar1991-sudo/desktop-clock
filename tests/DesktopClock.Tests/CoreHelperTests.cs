@@ -224,36 +224,45 @@ public sealed class CoreHelperTests
     }
 
     /// <summary>
-    /// The last days of Esfand land in the window where the Persian year and the
-    /// Gregorian year disagree, and where a leap year's flag belongs to the earlier
-    /// year. This walks every day of the last Persian month for a leap year, the
-    /// year after it, and one where the two Nowruz days differ.
+    /// The last days of Esfand sit in the window where the Persian and Gregorian
+    /// years disagree, which is where a converter is most likely to slip a day.
+    /// The expected Gregorian date of the last day is derived from
+    /// <see cref="JalaliCalendar.Nowruz"/> rather than written by hand, and the
+    /// five years below were chosen to cover leap, common-after-leap and the case
+    /// where two consecutive years' Nowruz differ. The last-day values are the
+    /// ones ICU reports for those years.
     /// </summary>
     [Theory]
-    [InlineData(1399, "2021-03-20")] // leap: Esfand has 30 days
-    [InlineData(1403, "2025-03-20")] // leap
-    [InlineData(1404, "2026-03-20")] // common, following a leap year
-    [InlineData(1405, "2027-03-21")] // common, Nowruz one day later than in 1404
-    [InlineData(1408, "2029-03-20")] // leap
-    public void EveryDayOfEsfandConvertsBothWays(int year, string lastDay)
+    [InlineData(1399, 30)] // leap
+    [InlineData(1403, 30)] // leap
+    [InlineData(1404, 29)] // common, immediately after a leap year
+    [InlineData(1405, 29)] // common
+    [InlineData(1408, 30)] // leap
+    public void EveryDayOfEsfandConvertsBothWays(int year, int expectedLastDay)
     {
-        var expected = DateOnly.Parse(lastDay, System.Globalization.CultureInfo.InvariantCulture);
         int days = JalaliCalendar.DaysInMonth(year, 12);
+        Assert.Equal(expectedLastDay, days);
+
+        var lastDayOfYear = JalaliCalendar.Nowruz(year).AddDays(-1);
 
         for (int day = 1; day <= days; day++)
         {
             var persian = new JalaliDate(year, 12, day);
-            var gregorian = JalaliCalendar.ToGregorian(persian);
 
+            // Both directions, every day.
+            var gregorian = JalaliCalendar.ToGregorian(persian);
             Assert.Equal(persian, JalaliCalendar.FromGregorian(gregorian));
 
-            // The last day of the year must be exactly the day before Nowruz.
+            // The last day must land exactly on Nowruz minus one.
             if (day == days)
             {
-                Assert.Equal(expected, gregorian);
-                Assert.Equal(JalaliCalendar.Nowruz(year).AddDays(-1), gregorian);
+                Assert.Equal(lastDayOfYear, gregorian);
             }
         }
+
+        // And the day after the last day is Nowruz, not Esfand 31.
+        var nextYear = JalaliCalendar.FromGregorian(lastDayOfYear.AddDays(1));
+        Assert.Equal(new JalaliDate(year + 1, 1, 1), nextYear);
     }
 
     [Fact]

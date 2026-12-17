@@ -1,0 +1,36 @@
+{
+  "name": "Desktop Clock",
+  "short_name": "Clock",
+  "description": "Minimal native Windows 11 desktop clock with Persian and Gregorian dates.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "repository": "https://github.com/mohsensalar1991-sudo/desktop-clock",
+  "platforms": ["windows"],
+  "architectures": ["x64", "arm64"],
+  "features": [
+    "Persian (Solar Hijri) and Gregorian dates",
+    "12/24-hour clock with optional seconds",
+    "Persian and English numerals",
+    "Transparent, semi-transparent and solid backgrounds with rounded corners",
+    "Three built-in appearance presets",
+    "Multi-monitor placement with per-monitor DPI and reconnection recovery",
+    "Always on top, click-through, position lock",
+    "Configurable global hotkeys",
+    "Auto-hide while selected applications are in front",
+    "System tray control",
+    "Optional start with Windows",
+    "Portable mode",
+    "JSON settings with export/import"
+  ],
+  "publishing": {
+    "script": "tools/Publish.ps1",
+    "selfContained": true,
+    "singleFile": true,
+    "requiresRuntime": false,
+    "requiresAdministrator": false
+  },
+  "requirements": {
+    "os": "Windows 11 (build 19041+) or Windows 10 2004+",
+    "sdkForBuilding": ".NET 10"
+  }
+}
