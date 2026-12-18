@@ -32,6 +32,9 @@ public sealed class SettingsWindow : Form
 {
     private const int PageWidth = 620;
 
+    private static readonly bool[] HourFormats = [true, false];
+    private static readonly int[] FontWeights = [300, 400, 600, 700, 800];
+
     private readonly AppSettings _live;
     private readonly AppSettings _edit;
     private readonly ClockRenderer _renderer;
@@ -185,7 +188,7 @@ public sealed class SettingsWindow : Form
         Controls.Add(root);
     }
 
-    private Control BuildFooter()
+    private Panel BuildFooter()
     {
         var footer = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Card, Padding = new Padding(16, 10, 16, 10) };
 
@@ -703,7 +706,7 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        Combo(typography, "Clock weight", null, new[] { 300, 400, 600, 700, 800 }, _edit.Clock.FontWeight, DescribeWeight, value =>
+        Combo(typography, "Clock weight", null, FontWeights, _edit.Clock.FontWeight, DescribeWeight, value =>
         {
             _edit.Clock.FontWeight = value;
             Changed();
@@ -792,7 +795,7 @@ public sealed class SettingsWindow : Form
         var page = NewPage("Date & Time", $"Both dates come from the Windows clock. Persian dates use the Solar Hijri (Jalali) calendar. Today is {today}.");
 
         var time = Section(page, "Time");
-        Combo(time, "Format", null, new[] { true, false }, _edit.Clock.Use24Hour, value => value ? "24-hour — 17:05" : "12-hour — 5:05 PM", value =>
+        Combo(time, "Format", null, HourFormats, _edit.Clock.Use24Hour, value => value ? "24-hour — 17:05" : "12-hour — 5:05 PM", value =>
         {
             _edit.Clock.Use24Hour = value;
             Changed();
@@ -1278,7 +1281,7 @@ public sealed class SettingsWindow : Form
         }
     }
 
-    private static IEnumerable<string> RunningProcessNames()
+    private static string[] RunningProcessNames()
     {
         string[] names;
         try

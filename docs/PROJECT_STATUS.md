@@ -55,8 +55,10 @@
 
 | | |
 |---|---|
-| Unit tests | 133 defined, executed on a Linux runner |
-| Last result | see the badge/run state on GitHub; the calendar boundary fix (commit `105b763`) is the current head |
+| Unit tests | **138 defined, 138 passing**, executed on the Linux runner of the workflow |
+| App build | ✅ builds on `windows-latest` (0 errors) |
+| Publish | ✅ `DesktopClock.exe` produced — 55,658,373 bytes, version 1.0.0.0 — uploaded as the `DesktopClock-win-x64` artifact, attached to a release on a `v*` tag |
+| Last verified run | run 50225204071, commit `b41279f` (both jobs green) |
 | What cannot be tested here | everything requiring a Windows desktop — see `TEST_REPORT.md` §6 |
 
 ## Known gaps (deliberate, documented)
@@ -65,9 +67,10 @@
 |---|---|
 | Exclusive-fullscreen overlay | impossible without a driver or injection — `KNOWN-LIMITATIONS.md` §1 |
 | Exact font weights | GDI+ has two; the value is stored for a future renderer §2 |
+| Two Persian years differ from ICU by a day | published rule vs ICU self-contradiction — §4a |
 | No auto dark/light theme follow | design decision §11 |
 | No code signing | needs a paid certificate §5 |
-| Runtime performance figures | not measured — no Windows machine; the checklist says how to measure |
+| Runtime RSS/CPU/startup figures | not measured — no Windows desktop here; the checklist says how |
 
 ## Next steps, in priority order
 
@@ -77,5 +80,7 @@
 2. Fix anything the checklist uncovers.
 3. Record the measured memory/CPU/startup numbers in `TEST_REPORT.md` §4
    (the section currently states they are unmeasured, on purpose).
+4. Publish a tagged release (`git tag v1.0.0 && git push --tags`) so the workflow
+   attaches the EXE to a GitHub release.
 4. Publish a tagged release (`git tag v1.0.0 && git push --tags`) so the workflow
    attaches the EXE to a GitHub release.

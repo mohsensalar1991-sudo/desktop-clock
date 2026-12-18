@@ -71,9 +71,11 @@ public sealed class AppEnvironment : IAppEnvironment
 
     /// <summary>
     /// Path of the real .exe. In a single-file publish
-    /// <c>Assembly.Location</c> is empty and <c>AppContext.BaseDirectory</c> points
-    /// at the extraction folder, so the process image path is the only correct
-    /// answer for a startup registration.
+    /// <c>Assembly.Location</c> is an empty string and <c>AppContext.BaseDirectory</c>
+    /// points at the extraction folder, so the process image path is the only
+    /// correct answer for a startup registration; the base directory is kept only
+    /// as a fallback for a non-single-file build launched by a host that does
+    /// not set the process path.
     /// </summary>
     public static string ResolveExecutablePath()
     {
@@ -83,8 +85,7 @@ public sealed class AppEnvironment : IAppEnvironment
             return processPath;
         }
 
-        string? assemblyPath = Assembly.GetEntryAssembly()?.Location;
-        return !string.IsNullOrEmpty(assemblyPath) ? assemblyPath : AppContext.BaseDirectory;
+        return Path.Combine(AppContext.BaseDirectory, "DesktopClock.exe");
     }
 
     public bool GetRunAtLogin()

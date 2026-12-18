@@ -152,8 +152,11 @@ weight is stored so that change is possible without a migration.
 
 ## 5. Multi-monitor and DPI
 
-- The process is **PerMonitorV2** aware, declared in `app.manifest` (so WinForms
-  *and* any future WPF window share it).
+- The process is **PerMonitorV2** aware, declared by the project property
+  `ApplicationHighDpiMode` and applied by `Application.SetHighDpiMode` in
+  `Program.Main` before any window exists. The manifest carries only the
+  unrelated settings (long paths, UTF-8 code page, requested privilege level):
+  the WinForms analyser (WFO0003) flags DPI settings duplicated between the two.
 - `MonitorService` enumerates with `EnumDisplayMonitors` and resolves
   `GetMonitorInfo` — full bounds *and* work area (taskbar-excluded), plus
   effective DPI via `GetDpiForMonitor`.

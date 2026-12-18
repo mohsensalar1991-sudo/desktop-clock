@@ -317,9 +317,6 @@ internal sealed class HotkeyBox : TextBox
     /// <summary>Raised with the modifier mask and virtual key; 0/0 when cleared.</summary>
     public event Action<int, int>? HotkeyEntered;
 
-    /// <summary>Raised with a message when the combination cannot be used.</summary>
-    public event Action<string>? WarningRaised;
-
     protected override bool IsInputKey(Keys keyData) => true;
 
     protected override void OnKeyDown(KeyEventArgs e)

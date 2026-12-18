@@ -22,6 +22,9 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
+permissions:
+  contents: write
+
 jobs:
   test:
     name: Core build and tests
@@ -128,3 +131,24 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: artifacts/win-x64/DesktopClock.exe
+
+      - name: Publish the GitHub release for main
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            echo "Release v1.0.0 already exists; uploading the new build."
+            gh release upload v1.0.0 artifacts/win-x64/DesktopClock.exe --clobber
+          else
+            gh release create v1.0.0 \
+              artifacts/win-x64/DesktopClock.exe \
+              docs/PERSIAN-INSTALL.md \
+              docs/PERSIAN-MANUAL.md \
+              docs/KNOWN-LIMITATIONS.md \
+              docs/RELEASE_NOTES.md \
+              docs/settings.example.json \
+              --title "Desktop Clock 1.0.0" \
+              --notes-file docs/RELEASE_NOTES.md
+          fi

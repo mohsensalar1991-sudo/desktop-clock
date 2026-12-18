@@ -21,38 +21,45 @@ GUI is therefore ⚠️, and the checklist at the end says exactly what to do.
 |---|---|
 | Framework | xUnit 2.9.2 |
 | Projects | `tests/DesktopClock.Tests` (targets `net10.0`, no Windows needed) |
-| Tests | **136** |
+| Tests | **138** |
 | Runner | GitHub Actions, `ubuntu-latest`, .NET 10 SDK |
-| Result | ✅ **executed — 136 passed, 0 failed** |
+| Result | ✅ **executed — 138 passed, 0 failed** |
 
-Test classes:
+The count includes every theory row (each `InlineData` is a test case).
 
-| Class | Covers |
-|---|---|
-`JalaliCalendarTests` | conversion both ways, Nowruz, leap years, month lengths, weekdays, range limits, 3,653 consecutive round trips, day-of-year
-`ClockTextFormatterTests` | 12/24-hour, seconds on/off, both numeral systems, Persian and Latin designators, all Persian and Gregorian date formats, line independence, redraw scheduling
-`SettingsStoreTests` | first run, full round trip, enum-by-name persistence, corruption recovery, partial recovery, numeric/colour/opacity repair, preset restoration, atomic save, export/import, schema migration, deep clone, log file
-`CoreHelperTests` | numeral conversion, colour parsing and alpha handling, hotkey formatting and validity, enum captions, preset application, calendar transitions in the formatter
+### Defects the tests and CI found (all fixed)
 
-### Defects these tests found (and fixed)
-
-1. **`IsUsableCombination` was dead code.** Its last line returned
-   `hasPrimaryModifier || virtualKey != 0`, and since `virtualKey != 0` had
-   already returned early above, the result was always `true` for any key. This
-   would have let a user bind "the Shift key itself". → fixed with an explicit
+1. **`FromJulianDayNumber` used the year before the leap flag** when a date fell
+   before Nowruz: a leap year followed by a common year lost or gained a day on
+   the last days of Esfand. Found by walking Esfand in a test; fixed by reading
+   the flag of the year the date belongs to.
+2. **`FromJulianDayNumber` called the range-checked `JalCal` with the year
+   after the last supported year** (1634, for a date in March 2255): the last
+   days of Esfand 1633 threw instead of converting. Fixed by moving the
+   computation into `Compute()`, without the range check.
+3. **`IsUsableCombination` was dead code** — its last line returned
+   `hasPrimaryModifier || virtualKey != 0`, always true once the earlier check
+   passed. A user could have recorded "Shift" alone. Fixed with an explicit
    reserved-key set.
-2. **Shift+digit was rejected.** The digit range was written as `0x31–0x39`,
-   forgetting `0` (`0x30`). → fixed.
-3. **A test asserted the wrong calendar value** (Esfand 1633 has 29 days, not 30;
-   year 1634 is outside the supported range). The *implementation* was right. →
-   test corrected, and a dedicated range-boundary test added.
-4. Two `int` vs `uint` assertion mismatches that would not have compiled.
-5. `GregorianDateFormat.DayMonthYear` does not exist (the member is
+4. **Shift+digit was rejected** — the digit range was `0x31–0x39`, missing `0`.
+5. **Two `int`/`uint` assertion mismatches** that would not have compiled
+   (found while writing them, before CI).
+6. **`GregorianDateFormat.DayMonthYear` did not exist** (the member is
    `MonthDayYear`) — caught by the first CI compile.
-6. `TargetFramework` needed the platform moniker `net10.0-windows10.0.19041.0`
-   for `SupportedOSPlatformVersion` to be legal — caught by the first CI compile.
-7. A WinForms project cannot be built on a Linux runner; CI was split into a
+7. **`TargetFramework` needed the platform moniker** `net10.0-windows10.0.19041.0`
+   for `SupportedOSPlatformVersion` to be legal — first CI compile.
+8. **A WinForms project cannot build on a Linux runner** — CI split into a
    Linux test job and a Windows build/publish job.
+9. **App compile errors** (each caught by a CI build): a conditional directly
+   inside an interpolated string (CS8361), WinForms `ComboBox` has no
+   `SelectionChanged` event, `Timer` ambiguity with `System.Threading.Timer`,
+   a public method with an internal delegate parameter, an unimported
+   `ExternalException`, and WFO1000 on three custom-control properties.
+10. **Several test reference values were wrong, not the code**: the Esfand
+    expected days in four years, the Persian date line (the default format
+    starts with the weekday), two hotkey modifier masks, and the claim that
+    Nowruz is never on 22 March (it is, in 1301–1338; ICU confirms 22 March
+    1922 is 1 Farvardin 1301).
 
 ---
 
@@ -148,10 +155,25 @@ There are **no background threads**, **no polling timers**, and **no network
 access**. The foreground watcher is a `SetWinEventHook` callback, which costs
 nothing between events.
 
-⚠️ **untested — cannot be measured here**: actual RSS, CPU time and startup
-latency require running the EXE on Windows. Do not trust a number that was not
-measured; the manual checklist (items 8–9) says how to collect them. The
-`docs/ARCHITECTURE.md` estimates are labelled as expectations, not measurements.
+### Measured in CI (executed, not estimated)
+
+| | |
+|---|---|
+| Published EXE, x64, single file, self-contained, compressed | **55,658,373 bytes** (about 53 MB) |
+| File version written into the EXE | 1.0.0.0 |
+| Release build | 0 errors, 13 warnings (COSMETIC — see below) |
+| Unit test suite | 138 tests, 138 passed |
+| Build host | GitHub Actions `windows-latest`, .NET SDK 10.0.405 |
+
+The build warnings are style-level only: CA1716 (`ILog.Error` name), CA1822
+(`SettingsStore.Import`, `AppEnvironment.OpenInExplorer` could be static),
+CA1859, CA1861, CS0067 — none affects behaviour, and none is in the core
+calendar logic.
+
+⚠️ **still unmeasured — needs the target machine**: idle RSS, idle CPU and
+start-up latency require running the EXE on a Windows desktop. The manual
+checklist (items 8–9 and 29) says how to collect them. No number is claimed
+here that was not measured.
 
 ---
 
@@ -167,7 +189,7 @@ Click-through | `WS_EX_TRANSPARENT \| WS_EX_LAYERED` | High — standard techniq
 No taskbar button / no Alt+Tab | `WS_EX_TOOLWINDOW`, no `WS_EX_APPWINDOW` | High
 No focus stealing | `WS_EX_NOACTIVATE`, `SWP_NOACTIVATE` | High
 Topmost band re-assertion | `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)` | High
-Per-monitor DPI | manifest `PerMonitorV2` + `GetDpiForMonitor` | High
+Per-monitor DPI | `ApplicationHighDpiMode` + `SetHighDpiMode` + `GetDpiForMonitor` | High
 Monitor identity | `MONITORINFOEX.szDevice` | High
 Global hotkeys | `RegisterHotKey` / `WM_HOTKEY` | High
 Startup registration | `HKCU\…\Run` | High

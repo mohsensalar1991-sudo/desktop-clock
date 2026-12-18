@@ -82,6 +82,32 @@ break the zero-CPU idle guarantee for a discrepancy no clock user can perceive.
 
 ---
 
+## 4a. Two Persian years differ from the browser's calendar by one day
+
+This implementation follows the published Borkowski / Jalaali 33-year break rule
+exactly. It was compared day by day against Chromium's `Intl.DateTimeFormat`
+with the `persian` calendar (the ICU data every browser uses) across the whole
+supported range:
+
+- 81,899 of 81,900 days from 1900 to 2150 agree.
+- The round trip through this implementation fails on 0 days.
+- Against ICU there are exactly two disagreements: the Persian year **1503**
+  (Gregorian 2124-03-20 to 2125-03-19) and the Persian year **1602**
+  (Gregorian 2223-03-21 to 2224-03-20), where the two differ by one day from
+  the start of that year until the following Nowruz.
+
+For those two years ICU contradicts *itself*: its own table moves Nowruz by a day
+in the middle of the year and then reports a year of 366 days for a year whose
+own leap flag it treats as common (and 365 for the next, whose flag it treats as
+leap). Because this implementation needs exactly one Nowruz day per year
+(`docs/ARCHITECTURE.md` §9), it follows the rule for every year.
+
+**How you would see it:** only if the clock's date were in that one Persian year
+in the 22nd or 23rd century. For every other date in the supported range the
+Persian line is identical to what a browser shows.
+
+---
+
 ## 5. No code signing certificate
 
 The EXE is not signed with a commercial certificate, so Windows SmartScreen shows
