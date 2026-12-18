@@ -40,6 +40,7 @@ public sealed class WidgetForm : Form
     private readonly WinTimer _topmostKeeper;
     private readonly WinTimer _persistPositionTimer;
     private readonly WinTimer _displayChangeSettleTimer;
+    private readonly int _showMessage;
 
     private AppSettings _settings;
     private WidgetFrame? _frame;
@@ -65,6 +66,11 @@ public sealed class WidgetForm : Form
         _renderer = renderer;
         _log = log ?? NullLog.Instance;
 
+        // Registered (not a fixed WM_APP + n) so a second launch of another build
+        // of this program cannot accidentally match, and so two portable copies
+        // do not talk to each other's windows.
+        _showMessage = (int)InstanceChannel.RegisterShowMessage();
+
         SetStyle(ControlStyles.Opaque, true);
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -72,7 +78,7 @@ public sealed class WidgetForm : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowIcon = false;
-        Text = "Desktop Clock";
+        Text = AppEnvironment.WidgetWindowTitle;
         AutoScaleMode = AutoScaleMode.None;
         BackColor = Color.Black;
 
@@ -652,7 +658,15 @@ public sealed class WidgetForm : Form
         get
         {
             CreateParams parameters = base.CreateParams;
-            parameters.ClassName = AppEnvironment.ClassName;
+
+            // The window keeps WinForms' own registered class. CreateParams.ClassName
+            // is NOT a label for a window: NativeWindow.WindowClass.RegisterClass
+            // calls GetClassInfo on it as the name of an *existing* system class to
+            // derive from, and throws "Window class name is not valid"
+            // (ERROR_INVALID_WINDOW_HANDLE) for a name nobody has registered. The
+            // application is identified by its mutex and its registered message
+            // instead (see SingleInstanceGuard / InstanceChannel), never by the
+            // window class.
 
             // A layered tool window with no caption: no taskbar button, no Alt+Tab
             // entry, and no focus stealing when clicked.
@@ -661,6 +675,9 @@ public sealed class WidgetForm : Form
             return parameters;
         }
     }
+
+    /// <summary>Raised when a second launch asked this instance to show itself.</summary>
+    public event Action? ShowRequested;
 
     protected override void WndProc(ref Message m)
     {
@@ -671,6 +688,14 @@ public sealed class WidgetForm : Form
                 OnDisplayChanged();
                 break;
 
+            case NativeMethods.WM_HOTKEY:
+                // WM_HOTKEY has no target window: it is posted to the thread's
+                // queue and WinForms delivers it to the message-only window it
+                // creates for the thread, not necessarily to this form. It is
+                // therefore handled on whichever window receives it (see
+                // HotkeyMessageFilter) and never here.
+                break;
+
             case NativeMethods.WM_NCHITTEST:
                 // The window is exactly the size of the card, so a normal client hit
                 // is right; HTTRANSPARENT keeps the widget inert in click-through mode.
@@ -679,16 +704,19 @@ public sealed class WidgetForm : Form
                     : new IntPtr(1); // HTCLIENT
                 return;
 
-            case AppEnvironment.WmShowFromSecondInstance:
-                SetUserVisible(true);
-                SettingsRequested?.Invoke();
-                return;
-
             case NativeMethods.WM_SETTINGCHANGE:
                 // A theme, accent or font change alters tray metrics and text fallback;
                 // re-render so nothing stale stays on screen.
                 MobileRedraw();
                 break;
+        }
+
+        if (m.Msg == _showMessage && _showMessage != 0)
+        {
+            // Another launch asked for the clock and the settings window.
+            SetUserVisible(true);
+            ShowRequested?.Invoke();
+            return;
         }
 
         base.WndProc(ref m);

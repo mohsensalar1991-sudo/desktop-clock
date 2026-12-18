@@ -88,6 +88,23 @@ jobs:
       - name: Restore and build the whole solution
         run: dotnet build DesktopClock.sln -c Release
 
+      # The UI regression tests create real windows, so they can only run here.
+      # They cover the v1.0.1 start-up fix: the widget handle is created without a
+      # custom window class, its extended styles survive, and a second launch
+      # reaches the running instance. A Windows runner has a desktop session, so
+      # this is a genuine execution of the previously crashing path.
+      - name: Run the Windows UI regression tests
+        run: >
+          dotnet test tests/DesktopClock.App.UiTests/DesktopClock.App.UiTests.csproj
+          -c Release
+          --logger "console;verbosity=normal"
+
+      - name: List failed UI tests
+        if: failure()
+        shell: pwsh
+        run: |
+          Write-Host "::error title=UI TESTS FAILED::See the test output above for the failing test name and message."
+
       - name: Publish single-file x64
         shell: pwsh
         run: |
@@ -132,23 +149,29 @@ jobs:
         with:
           files: artifacts/win-x64/DesktopClock.exe
 
+      # Publishing from a branch must never touch an older release. v1.0.0 was
+      # shipped and then found to crash on start-up; it stays exactly as it is, and
+      # every build from main now goes to the current version's release instead.
       - name: Publish the GitHub release for main
         if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: v1.0.1
+          RELEASE_TITLE: Desktop Clock 1.0.1
         run: |
-          if gh release view v1.0.0 >/dev/null 2>&1; then
-            echo "Release v1.0.0 already exists; uploading the new build."
-            gh release upload v1.0.0 artifacts/win-x64/DesktopClock.exe --clobber
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; replacing its executable."
+            gh release upload "$RELEASE_TAG" artifacts/win-x64/DesktopClock.exe --clobber
           else
-            gh release create v1.0.0 \
+            echo "Creating release $RELEASE_TAG."
+            gh release create "$RELEASE_TAG" \
               artifacts/win-x64/DesktopClock.exe \
               docs/PERSIAN-INSTALL.md \
               docs/PERSIAN-MANUAL.md \
               docs/KNOWN-LIMITATIONS.md \
               docs/RELEASE_NOTES.md \
               docs/settings.example.json \
-              --title "Desktop Clock 1.0.0" \
+              --title "$RELEASE_TITLE" \
               --notes-file docs/RELEASE_NOTES.md
           fi

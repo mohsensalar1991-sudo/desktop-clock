@@ -15,7 +15,16 @@
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
 
-    <!-- Version information (tools/Set-Version.ps1 rewrites these). -->
+    <!--
+      Version information. These are the properties tools/Set-Version.ps1 rewrites,
+      so they must exist as real elements: a missing tag made that script a no-op
+      and the published EXE carried whatever default the SDK chose.
+    -->
+    <Version>1.0.1</Version>
+    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <FileVersion>1.0.1.0</FileVersion>
+    <InformationalVersion>1.0.1</InformationalVersion>
+
     <!-- Deterministic builds, visible warnings, no trimming surprises. -->
     <Deterministic>true</Deterministic>
     <AnalysisLevel>latest-recommended</AnalysisLevel>

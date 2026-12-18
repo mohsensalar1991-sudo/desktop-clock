@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Windows-only UI regression tests for the v1.0.0 start-up failure.
+
+    The core suite runs on Linux, which is where the calendar and settings logic
+    is verified on every push. That is also why it cannot catch a bug that only
+    exists once a real HWND is created: this project does, and the workflow keeps
+    it on the Windows runner for exactly that reason.
+
+    It is a separate project rather than more tests in DesktopClock.Tests because a
+    WinForms project cannot be built on a Linux runner at all, and putting these
+    tests in the existing project would break the fast Linux job.
+  -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>false</UseWPF>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DesktopClock.App\DesktopClock.App.csproj" />
+    <ProjectReference Include="..\..\src\DesktopClock.Core\DesktopClock.Core.csproj" />
+  </ItemGroup>
+
+</Project>

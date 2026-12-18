@@ -36,6 +36,7 @@ public sealed class ClockApplicationContext : ApplicationContext
     private readonly WidgetForm _widget;
     private readonly TrayIcon _tray;
     private readonly HotkeyManager _hotkeys;
+    private readonly HotkeyMessageFilter _hotkeyFilter;
     private readonly ForegroundWatcher _watcher;
     private readonly WinTimer _autoHideDelayTimer;
     private readonly WinTimer _startupDelayTimer;
@@ -61,11 +62,17 @@ public sealed class ClockApplicationContext : ApplicationContext
         _widget.EnsureHandle();
 
         _widget.SettingsRequested += ShowSettings;
+        _widget.ShowRequested += ShowSettings;
         _widget.ExitRequested += ExitApplication;
         _widget.StateChanged += PersistSettings;
 
         _hotkeys = new HotkeyManager(_widget.Handle);
         _hotkeys.Pressed += OnHotkeyPressed;
+
+        // WM_HOTKEY is posted to the thread's message queue, not to the widget's
+        // window, so a message filter is what actually delivers it.
+        _hotkeyFilter = new HotkeyMessageFilter(_hotkeys);
+        Application.AddMessageFilter(_hotkeyFilter);
 
         _watcher = new ForegroundWatcher();
         _watcher.ForegroundChanged += OnForegroundChanged;
@@ -404,6 +411,7 @@ public sealed class ClockApplicationContext : ApplicationContext
         try
         {
             _hotkeys.Dispose();
+            Application.RemoveMessageFilter(_hotkeyFilter);
             _watcher.Dispose();
             _autoHideDelayTimer.Stop();
             _autoHideDelayTimer.Dispose();
@@ -433,6 +441,7 @@ public sealed class ClockApplicationContext : ApplicationContext
         if (disposing && !_shuttingDown)
         {
             _hotkeys.Dispose();
+            Application.RemoveMessageFilter(_hotkeyFilter);
             _watcher.Dispose();
             _autoHideDelayTimer.Dispose();
             _startupDelayTimer.Dispose();

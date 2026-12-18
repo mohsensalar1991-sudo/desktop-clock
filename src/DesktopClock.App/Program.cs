@@ -18,8 +18,6 @@ namespace DesktopClock.App;
 /// </remarks>
 internal static class Program
 {
-    private const string MutexKeyPrefix = "DesktopClock";
-
     [STAThread]
     private static int Main()
     {
@@ -32,10 +30,14 @@ internal static class Program
         Directory.CreateDirectory(environment.DataDirectory);
         var log = new FileLog(environment.DataDirectory);
 
+        // The environment logs the hand-over, so it is rebuilt with the log once the
+        // log exists — the log itself lives in the data folder the first one resolved.
+        environment = new AppEnvironment(log: log);
+
         log.Info($"Desktop Clock {environment.ApplicationVersion} starting " +
                  $"({(environment.IsPortable ? "portable" : "installed")} mode, data in {environment.DataDirectory}).");
 
-        using var instance = new SingleInstanceGuard(InstanceKey(environment));
+        using var instance = new SingleInstanceGuard(InstanceIdentity.Derive(environment.DataDirectory));
 
         if (!instance.IsFirstInstance)
         {
@@ -118,41 +120,30 @@ internal static class Program
     /// </summary>
     private static void HandOverToRunningInstance(AppEnvironment environment, ILog log)
     {
+        _ = environment;
+
         log.Info("Another instance is already running; handing over.");
 
-        for (int attempt = 0; attempt < 10; attempt++)
+        for (int attempt = 0; attempt < 20; attempt++)
         {
             try
             {
-                environment.SignalExistingInstance();
+                if (InstanceChannel.SignalRunningInstance(AppEnvironment.WidgetWindowTitle, log))
+                {
+                    log.Info("The running instance was asked to show itself.");
+                    return;
+                }
             }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or DllNotFoundException)
             {
                 log.Warn($"Could not signal the running instance: {ex.Message}");
-                break;
+                return;
             }
 
+            // The first instance may still be creating its window.
             Thread.Sleep(150);
         }
-    }
 
-    /// <summary>
-    /// Mutex key: stable per installation, so two copies in different folders (or
-    /// two users) can each run one instance.
-    /// </summary>
-    private static string InstanceKey(AppEnvironment environment)
-    {
-        string path = environment.DataDirectory.TrimEnd(Path.DirectorySeparatorChar).ToLowerInvariant();
-
-        // FNV-1a: a stable name across process restarts, unlike string.GetHashCode
-        // which is randomised per process in .NET Core.
-        uint hash = 2166136261;
-        foreach (char c in path)
-        {
-            hash ^= c;
-            hash *= 16777619;
-        }
-
-        return $"{MutexKeyPrefix}.{hash:X8}";
+        log.Warn("The running instance never became reachable; this launch did nothing.");
     }
 }

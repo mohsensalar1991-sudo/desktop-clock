@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Win32;
+using DesktopClock.Core.Logging;
 using DesktopClock.Core.Settings;
 
 namespace DesktopClock.App.Services;
@@ -31,16 +32,20 @@ public sealed class AppEnvironment : IAppEnvironment
     public const string RegistryValueName = "DesktopClock";
     public const string PortableMarker = "portable.txt";
 
-    /// <summary>Window class of the widget; also how a second launch finds the first.</summary>
-    public const string ClassName = "DesktopClockWidgetWindow";
-
-    /// <summary>Private message asking the running instance to show its clock and settings.</summary>
-    public const int WmShowFromSecondInstance = 0x8000 + 0x10;
+    /// <summary>Caption of the widget window, used to find the running instance.</summary>
+    /// <remarks>
+    /// A window caption, deliberately not a window class: the widget keeps the class
+    /// WinForms registers for it. See <see cref="InstanceChannel"/> for why assigning
+    /// a custom class name was both the start-up crash and a broken hand-over.
+    /// </remarks>
+    public const string WidgetWindowTitle = "Desktop Clock";
 
     private readonly bool _portable;
+    private readonly ILog? _log;
 
-    public AppEnvironment(bool? forcePortable = null)
+    public AppEnvironment(bool? forcePortable = null, ILog? log = null)
     {
+        _log = log;
         ExecutablePath = ResolveExecutablePath();
         string appFolder = Path.GetDirectoryName(ExecutablePath) ?? AppContext.BaseDirectory;
         _portable = forcePortable ??
@@ -137,17 +142,17 @@ public sealed class AppEnvironment : IAppEnvironment
     }
 
     /// <summary>
-    /// Posts the private "show yourself" message to the running instance's widget
-    /// window. A broadcast would need every window in the session to look at it;
-    /// FindWindow is exact and cheap.
+    /// Asks the running instance to show its clock and open its settings.
     /// </summary>
+    /// <remarks>
+    /// Publishing uses the <see cref="InstanceChannel"/>: a message the OS registered
+    /// by name, posted to the widget found by caption. The old implementation looked
+    /// the widget up by a window class it never managed to register, so it silently
+    /// found nothing.
+    /// </remarks>
     public void SignalExistingInstance()
     {
-        IntPtr window = Native.NativeMethods.FindWindow(ClassName, null);
-        if (window != IntPtr.Zero)
-        {
-            _ = Native.NativeMethods.PostMessage(window, WmShowFromSecondInstance, IntPtr.Zero, IntPtr.Zero);
-        }
+        _ = InstanceChannel.SignalRunningInstance(WidgetWindowTitle, _log);
     }
 
     /// <summary>Opens a folder in File Explorer, for the About page's log button.</summary>
