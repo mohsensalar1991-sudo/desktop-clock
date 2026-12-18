@@ -24,10 +24,11 @@ says exactly what to do.
 |---|---|
 | Framework | xUnit 2.9.2 |
 | Projects | `tests/DesktopClock.Tests` (`net10.0`, any OS) and `tests/DesktopClock.App.UiTests` (`net10.0-windows10.0.19041.0`, Windows only) |
-| Tests | **166 core + 51 UI** |
+| Tests | **175 core + 72 UI** on `feature/ui-ux-v1.0.3` (shipped v1.0.2: 166 + 51) |
 | Runners | GitHub Actions: core on `ubuntu-latest`, UI on `windows-latest`, .NET 10 SDK |
 | Result (v1.0.2) | ✅ run 50273549017, commit `0b84503` (code in `6b917de`): **166/166 core**, **51/51 UI** |
 | Result (v1.0.3, stage 1) | ✅ run 50301220033, commit `d696cd3`: **166/166 core**, **71/71 UI** |
+| Result (v1.0.3, stage 2) | ✅ run 50306038209, commit `9a5f5f3`: **175/175 core**, **72/72 UI** |
 
 The core count includes every theory row (each `InlineData` is a test case).
 
@@ -35,8 +36,28 @@ The core count includes every theory row (each `InlineData` is a test case).
 
 | | |
 |---|---|
-| Tests | **166 core + 71 UI** (20 new Windows UI tests since v1.0.2) |
-| Last verified run (stage 1) | ✅ run 50301220033, commit `d696cd3`: 166/166 core, 71/71 UI |
+| Tests | **175 core + 72 UI** (9 new core tests and 21 new Windows UI tests since v1.0.2) |
+| Last verified run (stage 2) | ✅ run 50306038209, commit `9a5f5f3`: 175/175 core, 72/72 UI |
+
+New in stage 2 (✅ executed; the 9 core tests on the Linux runner, the UI test
+on the Windows runner):
+
+| Test | What it locks down |
+|---|---|
+| `StringsTests.BothLanguagesDefineTheSameKeys` | The English and Persian tables define exactly the same keys |
+| `StringsTests.NoTextIsEmpty` | No text is empty or equal to its own key, in either language |
+| `StringsTests.EveryPersianTextIsWrittenInPersian` | Every Persian text differs from the English and contains a Persian letter, except the listed shared names (product name, examples, filters) |
+| `StringsTests.BothLanguagesUseTheSameArguments` | Both languages declare the same `{0}` arguments for every key |
+| `StringsTests.FormatFillsInEveryArgument` | `Format` fills every argument of every key in both languages |
+| `StringsTests.FormatFillsInThePositionAndTheDate` | The position, saved-time, version and detected-display texts format as expected |
+| `StringsTests.AMissingKeyFallsBackToTheKeyItself` | A missing key returns itself instead of an empty string |
+| `StringsTests.EveryEnumCaptionComesFromTheTable` | Every `EnumDisplay.Describe(value, language)` caption is one of the table's texts |
+| `StringsTests.EnumCaptionsDifferBetweenTheLanguagesExceptTheSharedNames` | The enum captions differ between the languages except the shared names (AM / PM, ق.ظ / ب.ظ) |
+| `SettingsWindowTests.EveryVisibleTextComesFromTheStringsTable` | The real window: the title, every navigation caption, every page heading, every check box and every action button come from the table and none shows a raw key |
+
+The Persian texts are tested in Core only; the window is still English-only
+until stage 3 adds the selector and the Persian layout, so no Persian text has
+been seen in a window on the runner yet.
 
 New in stage 1 (Windows runner, ✅ executed):
 

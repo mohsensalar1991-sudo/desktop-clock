@@ -9,8 +9,10 @@
       size saved/restored; 100/125/150/200% DPI; repeated open/close; monitor
       transitions. Checkpoint `checkpoint/v1.0.3-stage-1-settings-layout` at
       `d696cd3` (run 50301220033: 166 core, 71 UI)
-- [ ] Stage 2 — Persian and English localization infrastructure, all visible
-      strings localized, tested on its own
+- [x] Stage 2 — Persian and English localization infrastructure, all visible
+      strings localized, tested on its own. Checkpoint
+      `checkpoint/v1.0.3-stage-2-localization-core` at `9a5f5f3` (run 50306038209:
+      175 core, 72 UI)
 - [ ] Stage 3 — Persian RTL and English LTR, language selector, saved
       language, independent of the clock and calendar settings
 - [ ] Stage 4 — Checkbox, radio, toggle and button visual states

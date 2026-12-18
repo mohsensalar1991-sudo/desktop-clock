@@ -17,19 +17,29 @@ The v1.0.2 release commit is `43461db` (the `v1.0.2` tag), kept by
 `backup/v1.0.2-stable`; the branch starts from `3a7fbfb` (`main`: v1.0.2 plus
 three docs/manifest-only commits).
 
-**Progress on the branch.** Stage 0 (baseline and the checkpoint system,
-`453af19`) and stage 1 (the settings window opens with every navigation button
-laid out and inside the work area; the chosen size is saved in
-`settings.ui.json` and restored, `d696cd3`) are done and tagged —
-`checkpoint/v1.0.3-stage-0-baseline`, `checkpoint/v1.0.3-stage-1-settings-layout`
-(run 50301220033: 166 core, 71 Windows UI tests). **Next: stage 2.**
-`Core/Localization/Language.cs` and `Strings.cs` (the English and Persian
-tables) are already committed at `d696cd3` but not wired or tested: write the
-`Strings` tests, route every visible string in the settings window, the tray
-and the clock's menu through `Strings.Get`, and freeze with
-`checkpoint/v1.0.3-stage-2-localization-core`. Stage 3 then adds the language
-selector, its persistence in `UiStateStore` (`"language": "en"/"fa"`) and the
-RTL/LTR layout.
+**Progress on the branch.** Stages 0–2 are done and tagged:
+
+- Stage 0 — baseline and the checkpoint system, `453af19`,
+  `checkpoint/v1.0.3-stage-0-baseline`.
+- Stage 1 — the settings window opens with every navigation button laid out and
+  inside the work area; the chosen size is saved in `settings.ui.json` and
+  restored, `d696cd3`, `checkpoint/v1.0.3-stage-1-settings-layout` (run
+  50301220033: 166 core, 71 Windows UI tests).
+- Stage 2 — every visible text comes from one bilingual table,
+  `Core/Localization/Strings.cs` (English and Persian), in the current
+  language; `EnumDisplay.Describe(value, language)`; the tray and the clock's
+  menu take a `Language` (default English); 9 `StringsTests` in Core and a UI
+  test on the real window. `9a5f5f3`, `checkpoint/v1.0.3-stage-2-localization-core`
+  (run 50306038209: 175 core, 72 Windows UI tests).
+
+**Next: stage 3 — the language selector, its persistence and the Persian
+layout.** Add the setting in the settings window, saved in `UiStateStore`
+(`"language": "en"/"fa"`, never in the clock's `AppSettings`), pass it to the
+settings window, the tray and the clock's menu, and lay the window out
+right-to-left in Persian (navigation on the right, labels and controls aligned
+to the right) and left-to-right in English. Changing the language must not
+touch the clock's appearance, digits or calendar. Then freeze with
+`checkpoint/v1.0.3-stage-3-persian-rtl`.
 
 **Shipped: v1.0.2** (v1.0.1 opened blank settings; v1.0.0 crashed on start-up
 — both kept for the record).
@@ -99,6 +109,19 @@ RTL/LTR layout.
   untouched. Sizes are stored in 96-DPI units and fitted to the work area on
   every open (`SettingsWindowMetrics`); do not replace that with a fixed
   oversized window.
+- **A visible string lives only in `Core/Localization/Strings.cs`.** Both
+  tables must define the same keys with the same `{0}` arguments —
+  `StringsTests` checks it on every build. A key missing from one language
+  falls back to English and then to the key itself, so `T("…")` can never
+  blank a control, but the test catches it first.
+- **A page has an identity and a caption.** `Pages[].Title` and
+  `SettingsWindow.PageTitles` are identities (`"Displays"`, `"About"`) used by
+  `ShowPage("…")` and the tests; the caption the user sees comes from
+  `page.<x>.title` and is stored in `NavButton.PageTitle` vs `Text`. Never
+  find a page or a navigation button by its caption.
+- **`AppEnvironment.WidgetWindowTitle` is not translated.** `InstanceChannel`
+  finds the running clock's window by that caption for the single-instance
+  hand-over, and the borderless clock never shows it.
 - **`WM_HOTKEY` does not arrive at the form's `WndProc`.** `RegisterHotKey` posts
   to the thread queue; `HotkeyMessageFilter` is what routes it. Do not move that
   handling back into `WndProc`.

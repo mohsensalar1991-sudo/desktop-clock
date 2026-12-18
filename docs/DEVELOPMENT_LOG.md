@@ -5,6 +5,70 @@ defect and its cause.
 
 ---
 
+## 2026-12 — v1.0.3, stage 2: one bilingual table behind every visible text
+
+**Decision.** Before any Persian layout exists, every visible string is moved
+into one place: `Core/Localization/Strings.cs` holds one dictionary per
+language, keyed by short dotted keys (window titles, page headings and
+descriptions, section titles, every setting's name and hint, buttons, check
+boxes, dialogs, validation and error messages, preset names, enum captions,
+the tray and the clock's menus). The tables live in Core, so they are tested on
+the Linux runner with no Windows desktop; the window, the tray and the clock's
+menu look strings up with `Strings.Get(language, key)` — no condition on the
+language at any call site. A key missing in one language falls back to English
+and then to the key itself, so a missing translation cannot blank a control,
+and `StringsTests` makes sure it does not happen.
+
+**What was wired.**
+- `Strings`: added the keys the window and the tray still needed — the weight
+  captions, the tray's Open settings, About, tooltip and hotkey tooltip, and
+  the two error message boxes (startup failure, settings window could not
+  open); `KeysFor(language)` for the tests.
+- `EnumDisplay.Describe(value, language = English)` reads every caption from
+  the table instead of a switch of literals; the default keeps existing
+  callers on English.
+- `SettingsWindow`: `_language` and `T()`/`F()` helpers; every label, hint,
+  check box, button, combo caption, dialog caption, message box and status
+  line comes from the table. The combo captions were passed as method groups
+  (`Describe`); they are lambdas now (`value => EnumDisplay.Describe(value,
+  _language)`) so the language reaches them. The hotkey warning measures room
+  for either warning in the current language, since a longer translation must
+  not be clipped.
+- Page identity vs caption: `Pages[].Title` (and `PageTitles`, `ShowPage("…")`,
+  the UI tests) stays the English identity; the caption the user sees is
+  `page.<x>.title`. `NavButton` carries `PageTitle` (the identity) beside its
+  `Text` (the caption), and the tests find navigation buttons by `PageTitle`,
+  so a translated caption can never break them. The selected button is now
+  tracked by its position in `_navButtons`, not by comparing captions.
+- `TrayIcon` and `WidgetForm` take a `Language` (constructor argument,
+  default English) and read their menu items and tooltip from the table.
+  Their behaviour, their icon and their item order are unchanged; the clock's
+  window caption stays `AppEnvironment.WidgetWindowTitle`, because
+  `InstanceChannel` finds the running window by it for the hand-over.
+- Units in the slider readouts (` px`, `%`, ` s`) and technical names (Segoe
+  UI, explorer.exe, the file filters) stay as they are, as the table's own
+  remarks say.
+
+**Tests.** `StringsTests` (9 tests) on the tables alone: both languages
+define exactly the same keys, no text is empty or equal to its key, every
+Persian text is written in Persian except the listed shared names (product
+name, examples, filters), both languages use the same arguments, `Format`
+fills every argument it declares, a missing key falls back to itself, every
+enum caption is one of the table's texts, and the enum captions differ
+between the languages except the shared ones. In the Windows UI tests,
+`EveryVisibleTextComesFromTheStringsTable` opens the real window and checks
+the window title, every navigation caption, every page heading, every check
+box and every action button against the table (and that none shows a raw
+key); the existing window tests now find navigation buttons by `PageTitle`.
+
+**Result.** The stage passed both suites on its first run — no failed attempt,
+no rollback: run 50306038209, 175/175 core and 72/72 UI, checkpoint
+`checkpoint/v1.0.3-stage-2-localization-core` at `9a5f5f3`. The window is
+still English-only; the selector, its persistence and the Persian layout are
+stage 3.
+
+---
+
 ## 2026-12 — v1.0.3, stage 1: the navigation buttons and the window size
 
 **The user's report.** The settings window opened without all of its

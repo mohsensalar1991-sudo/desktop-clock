@@ -19,13 +19,20 @@ commit SHAs, the test results and the rollback procedure.
   `settings.ui.json` and restored. Checkpoint at `d696cd3`
   (`checkpoint/v1.0.3-stage-1-settings-layout`); run 50301220033 — 166 core and
   71 Windows UI tests passed.
+- Stage 2: every visible text of the settings window, the tray, the clock's
+  menu and the error dialogs comes from one bilingual table
+  (`Core/Localization/Strings.cs`, English and Persian) in the current language;
+  the enum captions come from the same table. Checkpoint at `9a5f5f3`
+  (`checkpoint/v1.0.3-stage-2-localization-core`); run 50306038209 — 175 core
+  and 72 Windows UI tests passed. The window is still English-only until
+  Stage 3 adds the selector, its persistence and the Persian layout.
 
 | Stage | State |
 |---|---|
 | 0 — baseline and recovery preparation | done — `453af19`, `checkpoint/v1.0.3-stage-0-baseline` |
 | 1 — Settings initial size and layout | done — `d696cd3`, `checkpoint/v1.0.3-stage-1-settings-layout` |
-| 2 — Persian/English localization infrastructure | in progress — Core `Language` and `Strings` committed (`d696cd3`), not yet wired or tested |
-| 3 — Persian RTL and English LTR | pending |
+| 2 — Persian/English localization infrastructure | done — `9a5f5f3`, `checkpoint/v1.0.3-stage-2-localization-core` |
+| 3 — Persian RTL and English LTR | pending — next |
 | 4 — Control visual states | pending |
 | 5 — Standard window controls | pending |
 | 6 — Settings UI/UX refinement and preview | pending |
