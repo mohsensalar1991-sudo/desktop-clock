@@ -32,6 +32,8 @@ public sealed class StringsTests
         "dialog.export.fileName",
         "dialog.export.filter",
         "dialog.import.filter",
+        "language.english",
+        "language.persian",
     };
 
     [Fact]
@@ -218,6 +220,61 @@ public sealed class StringsTests
         Assert.Equal("Soft shadow", EnumDisplay.Describe(TextStyle.Shadow));
         Assert.Equal("سایهٔ نرم", EnumDisplay.Describe(TextStyle.Shadow, Language.Persian));
     }
+
+    /// <summary>
+    /// The technical names, file names and shortcuts stay exactly as written in
+    /// the Persian text too: a translated file name or key combination would be
+    /// wrong. A token only has to match when the English text uses it as a
+    /// whole word, so "Win" is checked in "Win" but not inside "Windows".
+    /// </summary>
+    [Fact]
+    public void PersianTextsKeepTheTechnicalNamesIntact()
+    {
+        string[] technical =
+        [
+            "Desktop Clock",
+            "DesktopClock.exe",
+            "desktopclock-settings.json",
+            "portable.txt",
+            "Ctrl",
+            "Alt",
+            "Shift",
+            "Win",
+            "vlc",
+            "mpv",
+            "chrome",
+            "PotPlayerMini64",
+            "Task Manager",
+            "Explorer",
+            "Borkowski",
+            "Jalaali",
+            "ARGB",
+            "JSON",
+            "AM / PM",
+            "ISO 8601",
+            "Escape",
+            "Delete",
+        ];
+
+        foreach (string key in Strings.Keys)
+        {
+            string english = Strings.Get(Language.English, key);
+            string persian = Strings.Get(Language.Persian, key);
+
+            foreach (string token in technical)
+            {
+                if (ContainsWord(english, token))
+                {
+                    Assert.True(
+                        ContainsWord(persian, token),
+                        $"The Persian text of \"{key}\" lost the technical name \"{token}\": \"{persian}\".");
+                }
+            }
+        }
+    }
+
+    private static bool ContainsWord(string text, string word) =>
+        Regex.IsMatch(text, $@"(?<![A-Za-z0-9_]){Regex.Escape(word)}(?![A-Za-z0-9_])");
 
     private static bool ContainsPersianLetter(string text)
     {

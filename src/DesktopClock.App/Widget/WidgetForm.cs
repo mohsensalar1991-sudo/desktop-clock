@@ -36,7 +36,7 @@ public sealed class WidgetForm : Form
 {
     private readonly ClockRenderer _renderer;
     private readonly ILog _log;
-    private readonly Language _language;
+    private Language _language;
     private readonly WindowManager _window;
     private readonly WinTimer _ticker;
     private readonly WinTimer _topmostKeeper;
@@ -57,6 +57,12 @@ public sealed class WidgetForm : Form
     private bool _hiddenForApplication;
     private bool _rendering;
     private ContextMenuStrip? _contextMenu;
+    private ToolStripMenuItem? _menuSettingsItem;
+    private ToolStripMenuItem? _menuToggleItem;
+    private ToolStripMenuItem? _menuLockItem;
+    private ToolStripMenuItem? _menuTopmostItem;
+    private ToolStripMenuItem? _menuClickThroughItem;
+    private ToolStripMenuItem? _menuExitItem;
     private int _topmostIntervalMs = 1000;
     private int _quietTopmostTicks;
     private int? _preferredX;
@@ -708,9 +714,11 @@ public sealed class WidgetForm : Form
 
         var settingsItem = new ToolStripMenuItem(T("tray.settings"));
         settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
+        _menuSettingsItem = settingsItem;
 
         var toggleItem = new ToolStripMenuItem(T("tray.hide"));
         toggleItem.Click += (_, _) => ToggleUserVisible();
+        _menuToggleItem = toggleItem;
 
         var lockItem = new ToolStripMenuItem(T("tray.lock")) { CheckOnClick = true };
         lockItem.Click += (_, _) =>
@@ -718,6 +726,7 @@ public sealed class WidgetForm : Form
             _settings.Window.PositionLocked = lockItem.Checked;
             StateChanged?.Invoke();
         };
+        _menuLockItem = lockItem;
 
         var topmostItem = new ToolStripMenuItem(T("tray.alwaysOnTop")) { CheckOnClick = true };
         topmostItem.Click += (_, _) =>
@@ -736,6 +745,7 @@ public sealed class WidgetForm : Form
 
             StateChanged?.Invoke();
         };
+        _menuTopmostItem = topmostItem;
 
         var clickThroughItem = new ToolStripMenuItem(T("tray.clickThrough")) { CheckOnClick = true };
         clickThroughItem.Click += (_, _) =>
@@ -744,9 +754,11 @@ public sealed class WidgetForm : Form
             ApplyClickThrough();
             StateChanged?.Invoke();
         };
+        _menuClickThroughItem = clickThroughItem;
 
         var exitItem = new ToolStripMenuItem(T("tray.exit"));
         exitItem.Click += (_, _) => ExitRequested?.Invoke();
+        _menuExitItem = exitItem;
 
         menu.Items.AddRange(
         [
@@ -768,7 +780,53 @@ public sealed class WidgetForm : Form
             clickThroughItem.Checked = _settings.Window.ClickThrough;
         };
 
+        ApplyMenuLanguage(menu);
         return menu;
+    }
+
+    /// <summary>
+    /// Shows the clock's menu in <paramref name="language"/>: the existing
+    /// items are relabelled in place, never recreated, so their handlers, the
+    /// checked state and the item order are untouched; the menu's reading
+    /// direction follows the language. If the window has not created its
+    /// handle yet, the menu is simply built later with the language.
+    /// </summary>
+    public void SetLanguage(Language language)
+    {
+        if (_language == language)
+        {
+            return;
+        }
+
+        _language = language;
+        if (_contextMenu is not null && !_contextMenu.IsDisposed)
+        {
+            ApplyMenuLanguage(_contextMenu);
+        }
+    }
+
+    private void ApplyMenuLanguage(ContextMenuStrip menu)
+    {
+        ToolStripMenuItem? settings = _menuSettingsItem;
+        ToolStripMenuItem? toggle = _menuToggleItem;
+        ToolStripMenuItem? lockItem = _menuLockItem;
+        ToolStripMenuItem? topmost = _menuTopmostItem;
+        ToolStripMenuItem? clickThrough = _menuClickThroughItem;
+        ToolStripMenuItem? exit = _menuExitItem;
+
+        if (settings is null || toggle is null || lockItem is null
+            || topmost is null || clickThrough is null || exit is null)
+        {
+            return;
+        }
+
+        settings.Text = T("tray.settings");
+        toggle.Text = IsWidgetVisible ? T("tray.hide") : T("tray.show");
+        lockItem.Text = T("tray.lock");
+        topmost.Text = T("tray.alwaysOnTop");
+        clickThrough.Text = T("tray.clickThrough");
+        exit.Text = T("tray.exit");
+        menu.RightToLeft = _language == Language.Persian ? RightToLeft.Yes : RightToLeft.No;
     }
 
     private string T(string key) => Strings.Get(_language, key);

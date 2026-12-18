@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows.Forms;
 using DesktopClock.App.Services;
+using DesktopClock.App.SettingsUi;
 using DesktopClock.Core.Localization;
 using DesktopClock.Core.Logging;
 using DesktopClock.Core.Settings;
@@ -79,9 +80,10 @@ internal static class Program
         {
             log.Error("The application could not start.", ex);
             string details = log is FileLog file ? file.CurrentFile : environment.DataDirectory;
+            Language language = ReadInterfaceLanguage(environment.DataDirectory);
             MessageBox.Show(
-                Strings.Format(Language.English, "startup.failed.text", ex.Message, details),
-                Strings.Get(Language.English, "app.name"),
+                Strings.Format(language, "startup.failed.text", ex.Message, details),
+                Strings.Get(language, "app.name"),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
             return 1;
@@ -146,5 +148,22 @@ internal static class Program
         }
 
         log.Warn("The running instance never became reachable; this launch did nothing.");
+    }
+
+    /// <summary>
+    /// The interface language saved for the window, so even a failure dialog
+    /// is shown in it; English when the state file is missing, invalid or
+    /// unreadable.
+    /// </summary>
+    private static Language ReadInterfaceLanguage(string dataDirectory)
+    {
+        try
+        {
+            return new UiStateStore(dataDirectory).Load().UiLanguage ?? Language.English;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return Language.English;
+        }
     }
 }

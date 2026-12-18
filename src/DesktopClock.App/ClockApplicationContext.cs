@@ -43,6 +43,7 @@ public sealed class ClockApplicationContext : ApplicationContext
     private readonly WinTimer _startupDelayTimer;
 
     private AppSettings _settings;
+    private Language _language;
     private SettingsWindow? _settingsWindow;
     private bool _pendingHideForForegroundApp;
     private string _foregroundProcessName = string.Empty;
@@ -55,8 +56,12 @@ public sealed class ClockApplicationContext : ApplicationContext
         _environment = environment;
         _log = log;
 
+        // The interface language is a window-UI preference kept in
+        // settings.ui.json; the clock's own settings are never consulted for it.
+        _language = new UiStateStore(environment.DataDirectory).Load().UiLanguage ?? Language.English;
+
         _renderer = new ClockRenderer();
-        _widget = new WidgetForm(settings, _renderer, log);
+        _widget = new WidgetForm(settings, _renderer, log, _language);
 
         // The handle must exist before hotkeys, the tray icon and the message
         // routing can refer to it.
@@ -84,7 +89,7 @@ public sealed class ClockApplicationContext : ApplicationContext
         _startupDelayTimer = new WinTimer { Interval = 1000 };
         _startupDelayTimer.Tick += OnStartupDelayElapsed;
 
-        _tray = new TrayIcon(settings);
+        _tray = new TrayIcon(settings, _language);
         _tray.SettingsRequested += ShowSettings;
         _tray.ToggleClockRequested += () => _widget.ToggleUserVisible();
         _tray.SettingsChangeRequested += OnTrayAction;
@@ -142,17 +147,30 @@ public sealed class ClockApplicationContext : ApplicationContext
             _settingsWindow.Applied += ApplySettings;
             _settingsWindow.RevealClockRequested += () => _widget.SetUserVisible(true);
             _settingsWindow.ClosedByUser += OnSettingsWindowClosed;
+            _settingsWindow.LanguageChanged += OnLanguageChanged;
             _settingsWindow.ShowPage();
         }
         catch (Exception ex)
         {
             _log.Error("Could not open the settings window.", ex);
             MessageBox.Show(
-                Strings.Format(Language.English, "settings.openFailed", ex.Message),
-                Strings.Get(Language.English, "app.name"),
+                Strings.Format(_language, "settings.openFailed", ex.Message),
+                Strings.Get(_language, "app.name"),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
         }
+    }
+
+    /// <summary>
+    /// The window has already switched and saved its interface language; the
+    /// tray and the clock's menu follow it. The clock's settings are not
+    /// touched.
+    /// </summary>
+    private void OnLanguageChanged(Language language)
+    {
+        _language = language;
+        _tray.SetLanguage(language);
+        _widget.SetLanguage(language);
     }
 
     /// <summary>Live preview: swaps in the edited clone and re-renders immediately.</summary>

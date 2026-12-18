@@ -1,8 +1,12 @@
 using System.Text.Json;
+using DesktopClock.Core.Localization;
 
 namespace DesktopClock.App.SettingsUi;
 
-/// <summary>The settings window's own state: the last window size it had.</summary>
+/// <summary>
+/// The settings window's own state: the last window size it had and the
+/// language it was shown in.
+/// </summary>
 internal sealed class UiState
 {
     /// <summary>Client width in 96-DPI units, or null for the default.</summary>
@@ -10,6 +14,13 @@ internal sealed class UiState
 
     /// <summary>Client height in 96-DPI units, or null for the default.</summary>
     public int? WindowHeight { get; set; }
+
+    /// <summary>
+    /// The interface language of the settings window, the tray and the clock's
+    /// menu, or null for English. Named UiLanguage, not Language, so it does
+    /// not shadow the type name inside this class.
+    /// </summary>
+    public Language? UiLanguage { get; set; }
 }
 
 /// <summary>
@@ -17,13 +28,15 @@ internal sealed class UiState
 /// settings.json.
 /// </summary>
 /// <remarks>
-/// Deliberately separate from the clock's <c>AppSettings</c>: the window size
-/// must never change the clock's appearance or calendar settings, and the clock's
-/// configuration schema stays exactly as it is. Sizes are stored in 96-DPI units
-/// so opening the window on a display with another DPI does not inflate them,
-/// and a value that is missing, malformed or out of range is ignored rather
-/// than rejected: an unreadable file simply falls back to the defaults, in the
-/// same spirit as the clock's own settings file.
+/// Deliberately separate from the clock's <c>AppSettings</c>: neither the
+/// window size nor the interface language may change the clock's appearance or
+/// calendar settings, and the clock's configuration schema stays exactly as it
+/// is. Sizes are stored in 96-DPI units so opening the window on a display
+/// with another DPI does not inflate them; the language is stored by code
+/// ("en"/"fa"). A value that is missing, malformed or out of range is ignored
+/// on its own rather than rejecting the file: an unreadable file simply falls
+/// back to the defaults (English, the design size), in the same spirit as the
+/// clock's own settings file.
 /// </remarks>
 internal sealed class UiStateStore
 {
@@ -74,6 +87,13 @@ internal sealed class UiStateStore
             {
                 state.WindowHeight = h;
             }
+
+            if (root.TryGetProperty("language", out JsonElement language)
+                && language.ValueKind == JsonValueKind.String
+                && TryParseLanguage(language.GetString(), out Language parsed))
+            {
+                state.UiLanguage = parsed;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -101,6 +121,11 @@ internal sealed class UiStateStore
             {
                 writer.WriteStartObject();
                 writer.WriteNumber("version", 1);
+                if (state.UiLanguage is Language uiLanguage)
+                {
+                    writer.WriteString("language", uiLanguage == Language.Persian ? "fa" : "en");
+                }
+
                 if (state.WindowWidth is int width)
                 {
                     writer.WriteNumber("windowWidth", Math.Clamp(width, MinSize, MaxSize));
@@ -124,6 +149,35 @@ internal sealed class UiStateStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Reads a stored language: "en"/"fa" in any case, or the enum name
+    /// ("English"/"Persian"). Anything else is ignored, so the window opens in
+    /// English.
+    /// </summary>
+    private static bool TryParseLanguage(string? text, out Language language)
+    {
+        switch (text?.Trim())
+        {
+            case null:
+                language = Language.English;
+                return false;
+
+            case var value when string.Equals(value, "en", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "English", StringComparison.OrdinalIgnoreCase):
+                language = Language.English;
+                return true;
+
+            case var value when string.Equals(value, "fa", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "Persian", StringComparison.OrdinalIgnoreCase):
+                language = Language.Persian;
+                return true;
+
+            default:
+                language = Language.English;
+                return false;
         }
     }
 }

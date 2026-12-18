@@ -108,6 +108,7 @@ public sealed class SettingsWindow : Form
     private Panel? _footer;
     private StackPanel? _page;
     private Label? _statusText;
+    private ComboBox? _languageCombo;
 
     private string _selectedPage = GeneralPage;
     private bool _loading;
@@ -130,6 +131,7 @@ public sealed class SettingsWindow : Form
         _log = log ?? NullLog.Instance;
         _uiState = new UiStateStore(environment.DataDirectory);
         _ui = _uiState.Load();
+        _language = _ui.UiLanguage ?? Language.English;
 
         _dpi = ReadDpi();
         _scale = DpiScale(_dpi);
@@ -183,6 +185,13 @@ public sealed class SettingsWindow : Form
     /// <summary>Raised when the user wants the clock on screen (Displays page).</summary>
     public event Action? RevealClockRequested;
 
+    /// <summary>
+    /// Raised once when the interface language was switched, so the host can
+    /// relabel the tray and the clock's menu. The window itself is already
+    /// rebuilt in the new language when this fires.
+    /// </summary>
+    public event Action<Language>? LanguageChanged;
+
     /// <summary>Shows the window, optionally on a specific page.</summary>
     public void ShowPage(string? pageTitle = null)
     {
@@ -226,6 +235,49 @@ public sealed class SettingsWindow : Form
         }
 
         return title;
+    }
+
+    /// <summary>The language the window, the tray and the clock's menu are shown in.</summary>
+    internal Language CurrentLanguage => _language;
+
+    /// <summary>The interface language combo box, for the tests.</summary>
+    internal ComboBox? LanguageCombo => _languageCombo;
+
+    /// <summary>
+    /// The caption of a language option: each language is named in its own
+    /// script in both interface languages, so it can be found whichever one
+    /// is showing.
+    /// </summary>
+    private string LanguageCaption(Language language) =>
+        language == Language.Persian ? T("language.persian") : T("language.english");
+
+    /// <summary>
+    /// Switches the whole interface to <paramref name="language"/>: saves the
+    /// choice in settings.ui.json and rebuilds the window from the same edit
+    /// clone, so unsaved edits, the selected page and the window size survive.
+    /// The clock's settings are not touched and no preview is raised; Cancel
+    /// does not undo the choice.
+    /// </summary>
+    private void ApplyLanguage(Language language)
+    {
+        if (language == _language)
+        {
+            return;
+        }
+
+        _language = language;
+        _ui.UiLanguage = language;
+        if (!_uiState.Save(_ui))
+        {
+            _log.Warn("The interface language could not be saved; it is in memory only.");
+        }
+
+        SuspendLayout();
+        BuildWindow();
+        ResumeLayout(performLayout: true);
+        Relayout();
+
+        LanguageChanged?.Invoke(language);
     }
 
     private Padding Pad(int left, int top, int right, int bottom) =>
@@ -441,6 +493,7 @@ public sealed class SettingsWindow : Form
     private void BuildShell()
     {
         DisposeChildren(this);
+        _languageCombo = null;
 
         _root = new TableLayoutPanel
         {
@@ -511,6 +564,7 @@ public sealed class SettingsWindow : Form
         _footer = null;
         _page = null;
         _statusText = null;
+        _languageCombo = null;
         _navButtons.Clear();
         _footerButtons.Clear();
 
@@ -1097,6 +1151,33 @@ public sealed class SettingsWindow : Form
     private StackPanel BuildGeneralPage()
     {
         StackPanel page = NewPage(T("page.general.title"), T("page.general.description"));
+
+        CardPanel userInterface = Section(page, T("section.interface"));
+        _languageCombo = Combo(
+            userInterface,
+            T("general.interfaceLanguage"),
+            T("general.interfaceLanguage.hint"),
+            Enum.GetValues<Language>(),
+            _language,
+            LanguageCaption,
+            language =>
+            {
+                if (language == _language)
+                {
+                    return;
+                }
+
+                // Rebuilt on the next message so the combo box is not disposed
+                // inside its own SelectedIndexChanged.
+                if (IsHandleCreated)
+                {
+                    BeginInvoke(new Action(() => ApplyLanguage(language)));
+                }
+                else
+                {
+                    ApplyLanguage(language);
+                }
+            });
 
         CardPanel clock = Section(page, T("section.clock"));
         Check(clock, T("general.showClock"), null, _edit.Clock.ShowClock, value =>

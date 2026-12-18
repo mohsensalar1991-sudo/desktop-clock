@@ -4,6 +4,7 @@ using DesktopClock.App.Native;
 using DesktopClock.App.Rendering;
 using DesktopClock.App.Services;
 using DesktopClock.App.Widget;
+using DesktopClock.Core.Localization;
 using DesktopClock.Core.Settings;
 using Xunit;
 
@@ -163,6 +164,43 @@ public sealed class WidgetWindowTests
         });
     }
 
+    /// <summary>
+    /// The clock's right-click menu follows the interface language: built in
+    /// Persian it shows Persian captions and reads right to left; switching
+    /// back relabels the same menu in place.
+    /// </summary>
+    [Fact]
+    public void TheClockMenuFollowsTheLanguage()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new WidgetSession(Language.Persian);
+            session.Widget.EnsureHandle();
+
+            ContextMenuStrip? menu = session.Widget.ContextMenuStrip;
+            Assert.NotNull(menu);
+            Assert.Equal(RightToLeft.Yes, menu!.RightToLeft);
+
+            List<string> captions = [.. menu.Items.OfType<ToolStripMenuItem>().Select(item => item.Text)];
+            foreach (string key in new[]
+            {
+                "tray.settings", "tray.show", "tray.lock", "tray.alwaysOnTop", "tray.clickThrough", "tray.exit",
+            })
+            {
+                Assert.Contains(Strings.Get(Language.Persian, key), captions);
+            }
+
+            session.Widget.SetLanguage(Language.English);
+
+            Assert.Equal(RightToLeft.No, menu.RightToLeft);
+            captions = [.. menu.Items.OfType<ToolStripMenuItem>().Select(item => item.Text)];
+            Assert.Contains(Strings.Get(Language.English, "tray.settings"), captions);
+            Assert.Contains(Strings.Get(Language.English, "tray.show"), captions);
+            Assert.Contains(Strings.Get(Language.English, "tray.exit"), captions);
+            Assert.DoesNotContain(Strings.Get(Language.Persian, "tray.settings"), captions);
+        });
+    }
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern int GetClassName(IntPtr hWnd, char[] lpClassName, int nMaxCount);
 
@@ -201,13 +239,13 @@ internal sealed class WidgetSession : IDisposable
     private readonly AppSettings _settings;
     private readonly ClockRenderer _renderer;
 
-    public WidgetSession()
+    public WidgetSession(Language language = Language.English)
     {
         _settings = DefaultSettings.Create();
         _renderer = new ClockRenderer();
 
         // No log file: these tests must not write into a real user's data folder.
-        Widget = new WidgetForm(_settings, _renderer, DesktopClock.Core.Logging.NullLog.Instance);
+        Widget = new WidgetForm(_settings, _renderer, DesktopClock.Core.Logging.NullLog.Instance, language);
     }
 
     public WidgetForm Widget { get; }

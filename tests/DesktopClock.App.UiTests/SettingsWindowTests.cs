@@ -367,10 +367,12 @@ public sealed class SettingsWindowTests
     }
 
     /// <summary>
-    /// Every visible text of the settings window comes from the strings table:
-    /// the window title, every navigation caption and page heading, the footer
-    /// buttons, every check box and every action button. A missing key would
-    /// show as the raw key, which is checked for too.
+    /// Every visible text of the settings window comes from the strings table
+    /// of the language it is shown in: the window title, every navigation
+    /// caption and page heading, the footer buttons, every check box and every
+    /// action button. A missing key would show as the raw key, which is
+    /// checked for too. Checked in English and again after switching to
+    /// Persian.
     /// </summary>
     [Fact]
     public void EveryVisibleTextComesFromTheStringsTable()
@@ -382,74 +384,386 @@ public sealed class SettingsWindowTests
             Pump();
             AssertNoErrors(session);
 
+            AssertVisibleTexts(session, Language.English);
+
+            SelectLanguage(session.Window, Language.Persian);
+            AssertNoErrors(session);
+            AssertVisibleTexts(session, Language.Persian);
+        });
+    }
+
+    [Fact]
+    public void TheWindowOpensInEnglishByDefault()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+            AssertNoErrors(session);
+
+            Assert.Equal(Language.English, session.Window.CurrentLanguage);
             Assert.Equal(Strings.Get(Language.English, "settings.title"), session.Window.Text);
+            Assert.Equal(Strings.Get(Language.English, "page.general.title"), CurrentHeading(session.Window));
 
-            var texts = new HashSet<string>(
-                Strings.Keys.Select(key => Strings.Get(Language.English, key)),
-                StringComparer.Ordinal);
-            var keys = new HashSet<string>(Strings.Keys, StringComparer.Ordinal);
+            session.Window.ShowPage("General");
+            Pump();
+            ComboBox? combo = session.Window.LanguageCombo;
+            Assert.NotNull(combo);
+            Assert.Equal(2, combo!.Items.Count);
+            Assert.Equal(Strings.Get(Language.English, "language.english"), combo!.GetItemText(combo.SelectedItem));
+        });
+    }
 
-            foreach (string key in new[] { "footer.cancel", "footer.apply", "footer.ok" })
+    [Fact]
+    public void ChoosingPersianSwitchesAndSavesTheWindow()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+            AssertNoErrors(session);
+
+            int previews = 0;
+            session.Window.PreviewChanged += _ => previews++;
+
+            SelectLanguage(session.Window, Language.Persian);
+            AssertNoErrors(session);
+
+            Assert.Equal(Language.Persian, session.Window.CurrentLanguage);
+            Assert.Equal(Strings.Get(Language.Persian, "settings.title"), session.Window.Text);
+            AssertNavCaptions(session.Window, Language.Persian);
+            Assert.Equal(Strings.Get(Language.Persian, "page.general.title"), CurrentHeading(session.Window));
+
+            // Switching the interface is not a clock edit: no preview, and the
+            // clock's own settings file was not written.
+            Assert.Equal(0, previews);
+            string file = Path.Combine(session.Folder, UiStateStore.FileName);
+            Assert.True(File.Exists(file), "Choosing a language did not save settings.ui.json.");
+            Assert.Contains("\"language\": \"fa\"", File.ReadAllText(file), StringComparison.Ordinal);
+            Assert.False(
+                File.Exists(Path.Combine(session.Folder, "settings.json")),
+                "Choosing a language wrote the clock's settings.json.");
+        });
+    }
+
+    [Fact]
+    public void RestartingOpensInTheChosenLanguage()
+    {
+        RunOnSta(() =>
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "DesktopClockUiTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
             {
-                string caption = Strings.Get(Language.English, key);
-                Assert.True(FindButton(session.Window, caption) is not null, $"There is no footer button \"{caption}\".");
-            }
-
-            foreach (string title in SettingsWindow.PageTitles)
-            {
-                Button? nav = FindNavButton(session.Window, title);
-                Assert.NotNull(nav);
-                Assert.True(
-                    texts.Contains(nav!.Text),
-                    $"The \"{title}\" navigation caption \"{nav.Text}\" is not in the strings table.");
-                Assert.False(
-                    keys.Contains(nav.Text),
-                    $"The \"{title}\" navigation button shows the raw key \"{nav.Text}\".");
-
-                session.Window.ShowPage(title);
-                Pump();
-                AssertNoErrors(session);
-
-                Control page = CurrentPage(session.Window);
-                List<Control> visible = Descendants(page).Where(control => control.Visible).ToList();
-
-                Label heading = visible.OfType<Label>().First();
-                Assert.True(
-                    texts.Contains(heading.Text),
-                    $"The \"{title}\" heading \"{heading.Text}\" is not in the strings table.");
-                Assert.False(
-                    keys.Contains(heading.Text),
-                    $"The \"{title}\" heading shows the raw key \"{heading.Text}\".");
-
-                foreach (CheckBox check in visible.OfType<CheckBox>())
+                using (var first = new SettingsSession(folder))
                 {
-                    Assert.False(string.IsNullOrWhiteSpace(check.Text), $"A check box on \"{title}\" has no text.");
-                    Assert.True(
-                        texts.Contains(check.Text),
-                        $"The check box \"{check.Text}\" on \"{title}\" is not in the strings table.");
-                    Assert.False(
-                        keys.Contains(check.Text),
-                        $"A check box on \"{title}\" shows the raw key \"{check.Text}\".");
+                    first.Window.ShowPage();
+                    Pump();
+                    SelectLanguage(first.Window, Language.Persian);
+                    Assert.Equal(Language.Persian, first.Window.CurrentLanguage);
                 }
 
-                foreach (Button button in visible.OfType<Button>())
-                {
-                    // The colour swatch shows the colour as hex, not a caption.
-                    if (button is ColorSwatchButton)
-                    {
-                        continue;
-                    }
+                using var second = new SettingsSession(folder);
+                second.Window.ShowPage();
+                Pump();
+                AssertNoErrors(second);
 
-                    Assert.False(string.IsNullOrWhiteSpace(button.Text), $"A button on \"{title}\" has no text.");
-                    Assert.True(
-                        texts.Contains(button.Text),
-                        $"The button \"{button.Text}\" on \"{title}\" is not in the strings table.");
-                    Assert.False(
-                        keys.Contains(button.Text),
-                        $"A button on \"{title}\" shows the raw key \"{button.Text}\".");
+                Assert.Equal(Language.Persian, second.Window.CurrentLanguage);
+                Assert.Equal(Strings.Get(Language.Persian, "settings.title"), second.Window.Text);
+                AssertNavCaptions(second.Window, Language.Persian);
+                Assert.Equal(Strings.Get(Language.Persian, "page.general.title"), CurrentHeading(second.Window));
+
+                second.Window.ShowPage("General");
+                Pump();
+                ComboBox? combo = second.Window.LanguageCombo;
+                Assert.NotNull(combo);
+                Assert.Equal(Strings.Get(Language.Persian, "language.persian"), combo!.GetItemText(combo.SelectedItem));
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+                catch (IOException)
+                {
                 }
             }
         });
+    }
+
+    [Fact]
+    public void SwitchingBackToEnglishRestoresEveryCaption()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+            AssertNoErrors(session);
+
+            SelectLanguage(session.Window, Language.Persian);
+            SelectLanguage(session.Window, Language.English);
+            AssertNoErrors(session);
+
+            Assert.Equal(Language.English, session.Window.CurrentLanguage);
+            Assert.Equal(Strings.Get(Language.English, "settings.title"), session.Window.Text);
+            AssertNavCaptions(session.Window, Language.English);
+            Assert.Equal(Strings.Get(Language.English, "page.general.title"), CurrentHeading(session.Window));
+            Assert.Contains(
+                "\"language\": \"en\"",
+                File.ReadAllText(Path.Combine(session.Folder, UiStateStore.FileName)),
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ChangingTheLanguageKeepsUnsavedEdits()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage("DateTime");
+            Pump();
+            AssertNoErrors(session);
+
+            CheckBox? seconds = FindCheckBox(session.Window, Strings.Get(Language.English, "datetime.showSeconds"));
+            Assert.NotNull(seconds);
+            Assert.True(seconds!.Checked);
+
+            int previews = 0;
+            session.Window.PreviewChanged += _ => previews++;
+            seconds.Checked = false;
+            Pump();
+            Assert.Equal(1, previews);
+
+            SelectLanguage(session.Window, Language.Persian);
+            Assert.Equal(1, previews); // the switch itself raised no preview
+
+            session.Window.ShowPage("DateTime");
+            Pump();
+            AssertNoErrors(session);
+
+            CheckBox? persian = FindCheckBox(session.Window, Strings.Get(Language.Persian, "datetime.showSeconds"));
+            Assert.NotNull(persian);
+            Assert.False(persian!.Checked, "The unsaved edit was lost when the language changed.");
+        });
+    }
+
+    [Fact]
+    public void TheInterfaceLanguageDoesNotTouchTheClockOrCalendar()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+            AssertNoErrors(session);
+
+            int previews = 0;
+            AppSettings? applied = null;
+            session.Window.PreviewChanged += _ => previews++;
+            session.Window.Applied += settings => applied = settings;
+
+            SelectLanguage(session.Window, Language.Persian);
+            Assert.Equal(0, previews);
+            Assert.False(
+                File.Exists(Path.Combine(session.Folder, "settings.json")),
+                "Switching the language wrote the clock's settings.json.");
+
+            Button? ok = FindButton(session.Window, Strings.Get(Language.Persian, "footer.ok"));
+            Assert.NotNull(ok);
+            ok!.PerformClick();
+            Pump();
+
+            Assert.NotNull(applied);
+            AppSettings expected = DefaultSettings.Create();
+            Assert.Equal(expected.Clock.Numerals, applied!.Clock.Numerals);
+            Assert.Equal(expected.Clock.ShowSeconds, applied.Clock.ShowSeconds);
+            Assert.Equal(expected.Clock.Use24Hour, applied.Clock.Use24Hour);
+            Assert.Equal(expected.Clock.Designator, applied.Clock.Designator);
+            Assert.Equal(expected.Dates.Persian.Numerals, applied.Dates.Persian.Numerals);
+            Assert.Equal(expected.Dates.Gregorian.Numerals, applied.Dates.Gregorian.Numerals);
+            Assert.Equal(expected.Dates.Order, applied.Dates.Order);
+            Assert.Equal(expected.Window.AlwaysOnTop, applied.Window.AlwaysOnTop);
+            Assert.Equal(expected.Window.PositionLocked, applied.Window.PositionLocked);
+            Assert.Equal(expected.Appearance.FixedSize, applied.Appearance.FixedSize);
+        });
+    }
+
+    [Fact]
+    public void AnInvalidLanguageFallsBackToEnglish()
+    {
+        RunOnSta(() =>
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "DesktopClockUiTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                File.WriteAllText(
+                    Path.Combine(folder, UiStateStore.FileName),
+                    "{\"version\": 1, \"language\": \"xx\", \"windowWidth\": 900, \"windowHeight\": 640}");
+
+                using var session = new SettingsSession(folder);
+                session.Window.ShowPage();
+                Pump();
+                AssertNoErrors(session);
+
+                Assert.Equal(Language.English, session.Window.CurrentLanguage);
+                Assert.Equal(Strings.Get(Language.English, "settings.title"), session.Window.Text);
+                AssertNavCaptions(session.Window, Language.English);
+                Assert.True(session.Window.ClientSize.Width >= 600, $"The window is only {session.Window.ClientSize.Width}px wide.");
+                Assert.True(session.Window.ClientSize.Height >= 400, $"The window is only {session.Window.ClientSize.Height}px tall.");
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        });
+    }
+
+    /// <summary>Asserts the visible texts of the window against one language's table.</summary>
+    private static void AssertVisibleTexts(SettingsSession session, Language language)
+    {
+        SettingsWindow window = session.Window;
+        Assert.Equal(Strings.Get(language, "settings.title"), window.Text);
+
+        var texts = new HashSet<string>(
+            Strings.KeysFor(language).Select(key => Strings.Get(language, key)),
+            StringComparer.Ordinal);
+        var keys = new HashSet<string>(Strings.Keys, StringComparer.Ordinal);
+
+        foreach (string key in new[] { "footer.cancel", "footer.apply", "footer.ok" })
+        {
+            string caption = Strings.Get(language, key);
+            Assert.True(FindButton(window, caption) is not null, $"There is no footer button \"{caption}\".");
+        }
+
+        foreach (string title in SettingsWindow.PageTitles)
+        {
+            Button? nav = FindNavButton(window, title);
+            Assert.NotNull(nav);
+            Assert.True(
+                texts.Contains(nav!.Text),
+                $"The \"{title}\" navigation caption \"{nav.Text}\" is not in the {language} strings table.");
+            Assert.False(
+                keys.Contains(nav.Text),
+                $"The \"{title}\" navigation button shows the raw key \"{nav.Text}\".");
+
+            window.ShowPage(title);
+            Pump();
+            AssertNoErrors(session);
+
+            Control page = CurrentPage(window);
+            List<Control> visible = Descendants(page).Where(control => control.Visible).ToList();
+
+            Label heading = visible.OfType<Label>().First();
+            Assert.True(
+                texts.Contains(heading.Text),
+                $"The \"{title}\" heading \"{heading.Text}\" is not in the {language} strings table.");
+            Assert.False(
+                keys.Contains(heading.Text),
+                $"The \"{title}\" heading shows the raw key \"{heading.Text}\".");
+
+            foreach (CheckBox check in visible.OfType<CheckBox>())
+            {
+                Assert.False(string.IsNullOrWhiteSpace(check.Text), $"A check box on \"{title}\" has no text.");
+                Assert.True(
+                    texts.Contains(check.Text),
+                    $"The check box \"{check.Text}\" on \"{title}\" is not in the {language} strings table.");
+                Assert.False(
+                    keys.Contains(check.Text),
+                    $"A check box on \"{title}\" shows the raw key \"{check.Text}\".");
+            }
+
+            foreach (Button button in visible.OfType<Button>())
+            {
+                // The colour swatch shows the colour as hex, not a caption.
+                if (button is ColorSwatchButton)
+                {
+                    continue;
+                }
+
+                Assert.False(string.IsNullOrWhiteSpace(button.Text), $"A button on \"{title}\" has no text.");
+                Assert.True(
+                    texts.Contains(button.Text),
+                    $"The button \"{button.Text}\" on \"{title}\" is not in the {language} strings table.");
+                Assert.False(
+                    keys.Contains(button.Text),
+                    $"A button on \"{title}\" shows the raw key \"{button.Text}\".");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Selects <paramref name="language"/> in the interface language combo box
+    /// and lets the deferred rebuild run.
+    /// </summary>
+    private static void SelectLanguage(SettingsWindow window, Language language)
+    {
+        window.ShowPage("General");
+        Pump();
+
+        ComboBox? found = window.LanguageCombo;
+        Assert.NotNull(found);
+        ComboBox combo = found!;
+
+        string caption = Strings.Get(language, language == Language.Persian ? "language.persian" : "language.english");
+        int index = -1;
+        for (int item = 0; item < combo.Items.Count; item++)
+        {
+            if (string.Equals(combo.GetItemText(combo.Items[item]), caption, StringComparison.Ordinal))
+            {
+                index = item;
+                break;
+            }
+        }
+
+        Assert.True(index >= 0, $"The language combo box has no \"{caption}\" item.");
+        combo.SelectedIndex = index;
+        Pump();
+    }
+
+    private static void AssertNavCaptions(SettingsWindow window, Language language)
+    {
+        var texts = new HashSet<string>(
+            Strings.KeysFor(language).Select(key => Strings.Get(language, key)),
+            StringComparer.Ordinal);
+
+        foreach (string title in SettingsWindow.PageTitles)
+        {
+            Button? nav = FindNavButton(window, title);
+            Assert.NotNull(nav);
+            Assert.True(
+                texts.Contains(nav!.Text),
+                $"The \"{title}\" navigation caption \"{nav.Text}\" is not in the {language} strings table.");
+        }
+    }
+
+    private static string CurrentHeading(SettingsWindow window) =>
+        Descendants(CurrentPage(window)).First(control => control is Label && control.Visible).Text;
+
+    private static CheckBox? FindCheckBox(Control root, string caption)
+    {
+        foreach (Control control in Descendants(root))
+        {
+            if (control is CheckBox check && string.Equals(check.Text, caption, StringComparison.Ordinal))
+            {
+                return check;
+            }
+        }
+
+        return null;
     }
 
     // ------------------------------------------------------------- helpers
@@ -696,6 +1010,9 @@ internal sealed class SettingsSession : IDisposable
     }
 
     public SettingsWindow Window { get; }
+
+    /// <summary>The data folder the window keeps settings.ui.json in.</summary>
+    public string Folder => _folder;
 
     /// <summary>Everything the window logged; an error here is why a page is missing.</summary>
     public RecordingLog Log { get; }

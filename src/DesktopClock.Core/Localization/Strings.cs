@@ -30,6 +30,8 @@ public static class Strings
         ["app.name"] = "Desktop Clock",
         ["settings.title"] = "Desktop Clock settings",
         ["settings.openFailed"] = "The settings window could not be opened.\n\n{0}",
+        ["language.english"] = "English",
+        ["language.persian"] = "فارسی",
 
         ["page.general.title"] = "General",
         ["page.general.description"] = "How the clock behaves day to day. Always-On-Top, position lock and click-through are also on the tray menu and the clock's right-click menu.",
@@ -49,6 +51,7 @@ public static class Strings
         ["page.about.description"] = "A minimal, native clock for Windows 11, made to sit on a second monitor while video plays fullscreen.",
         ["page.error.description"] = "This page could not be built. The details are in the log file.",
 
+        ["section.interface"] = "Interface",
         ["section.clock"] = "Clock",
         ["section.window"] = "Window",
         ["section.position"] = "Position",
@@ -76,6 +79,8 @@ public static class Strings
         ["section.diagnostics"] = "Diagnostics",
         ["section.error"] = "Error",
 
+        ["general.interfaceLanguage"] = "Interface language",
+        ["general.interfaceLanguage.hint"] = "The settings window, the tray menu and the clock's menu. The clock's digits and dates have their own settings on the Date & Time page.",
         ["general.showClock"] = "Show the time",
         ["general.alwaysOnTop"] = "Always on top",
         ["general.alwaysOnTop.hint"] = "Keeps the clock above normal windows. A player rendering in exclusive fullscreen can still cover it.",
@@ -298,6 +303,8 @@ public static class Strings
         ["app.name"] = "Desktop Clock",
         ["settings.title"] = "تنظیمات Desktop Clock",
         ["settings.openFailed"] = "پنجرهٔ تنظیمات باز نشد.\n\n{0}",
+        ["language.english"] = "English",
+        ["language.persian"] = "فارسی",
 
         ["page.general.title"] = "عمومی",
         ["page.general.description"] = "رفتار روزمرهٔ ساعت. «همیشه بالا»، قفل جایگاه و عبور ماوس در منوی سینی و منوی راست‌کلیک ساعت هم هست.",
@@ -317,6 +324,7 @@ public static class Strings
         ["page.about.description"] = "یک ساعت کمینه و بومی برای ویندوز ۱۱، ساخته‌شده برای نشستن روی نمایشگر دوم وقتی ویدیو تمام‌صفحه پخش می‌شود.",
         ["page.error.description"] = "این صفحه ساخته نشد. جزئیات در پروندهٔ گزارش است.",
 
+        ["section.interface"] = "رابط",
         ["section.clock"] = "ساعت",
         ["section.window"] = "پنجره",
         ["section.position"] = "جایگاه",
@@ -344,6 +352,8 @@ public static class Strings
         ["section.diagnostics"] = "عیب‌یابی",
         ["section.error"] = "خطا",
 
+        ["general.interfaceLanguage"] = "زبان رابط",
+        ["general.interfaceLanguage.hint"] = "پنجرهٔ تنظیمات، منوی سینی و منوی ساعت. رقم‌ها و تاریخ‌های ساعت تنظیم جداگانه‌ای در صفحهٔ «تاریخ و ساعت» دارند.",
         ["general.showClock"] = "نمایش زمان",
         ["general.alwaysOnTop"] = "همیشه بالا",
         ["general.alwaysOnTop.hint"] = "ساعت را بالای پنجره‌های معمولی نگه می‌دارد. پخش‌کننده‌ای که تمام‌صفحهٔ انحصاری دارد هنوز می‌تواند آن را بپوشاند.",

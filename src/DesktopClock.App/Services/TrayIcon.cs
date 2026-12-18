@@ -12,18 +12,23 @@ namespace DesktopClock.App.Services;
 /// </summary>
 /// <remarks>
 /// Every caption comes from <see cref="Strings"/> in the interface language.
-/// The language is a constructor argument (default English) so the caller can
-/// choose it; the menu's behaviour is otherwise unchanged, and the tray keeps
-/// its icon, its items and their order.
+/// The language is a constructor argument (default English) and can be changed
+/// with <see cref="SetLanguage"/>, which relabels the existing items in place:
+/// no item is recreated, no handler is re-wired, and the icon, the items and
+/// their order are unchanged.
 /// </remarks>
 public sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon _icon;
+    private readonly ContextMenuStrip _menu;
+    private readonly ToolStripMenuItem _settingsItem;
     private readonly ToolStripMenuItem _toggleClock;
     private readonly ToolStripMenuItem _lockPosition;
     private readonly ToolStripMenuItem _topmost;
     private readonly ToolStripMenuItem _clickThrough;
-    private readonly Language _language;
+    private readonly ToolStripMenuItem _aboutItem;
+    private readonly ToolStripMenuItem _exitItem;
+    private Language _language;
     private AppSettings _settings;
     private bool _disposed;
 
@@ -33,10 +38,10 @@ public sealed class TrayIcon : IDisposable
         _settings = settings;
         _language = language;
 
-        var menu = new ContextMenuStrip { ShowImageMargin = false };
+        _menu = new ContextMenuStrip { ShowImageMargin = false };
 
-        var settingsItem = new ToolStripMenuItem(T("tray.openSettings")) { Font = new Font(Control.DefaultFont, FontStyle.Bold) };
-        settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
+        _settingsItem = new ToolStripMenuItem(T("tray.openSettings")) { Font = new Font(Control.DefaultFont, FontStyle.Bold) };
+        _settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
 
         _toggleClock = new ToolStripMenuItem(T("tray.hide"));
         _toggleClock.Click += (_, _) => ToggleClockRequested?.Invoke();
@@ -50,33 +55,33 @@ public sealed class TrayIcon : IDisposable
         _clickThrough = new ToolStripMenuItem(T("tray.clickThrough")) { CheckOnClick = true };
         _clickThrough.Click += (_, _) => SettingsChangeRequested?.Invoke(new TrayAction(TrayActionKind.ClickThrough, _clickThrough.Checked));
 
-        var aboutItem = new ToolStripMenuItem(T("tray.about"));
-        aboutItem.Click += (_, _) => SettingsRequested?.Invoke();
+        _aboutItem = new ToolStripMenuItem(T("tray.about"));
+        _aboutItem.Click += (_, _) => SettingsRequested?.Invoke();
 
-        var exitItem = new ToolStripMenuItem(T("tray.exit"));
-        exitItem.Click += (_, _) => ExitRequested?.Invoke();
+        _exitItem = new ToolStripMenuItem(T("tray.exit"));
+        _exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
-        menu.Items.AddRange(
+        _menu.Items.AddRange(
         [
-            settingsItem,
+            _settingsItem,
             new ToolStripSeparator(),
             _toggleClock,
             _lockPosition,
             _topmost,
             _clickThrough,
             new ToolStripSeparator(),
-            aboutItem,
-            exitItem,
+            _aboutItem,
+            _exitItem,
         ]);
 
-        menu.Opening += (_, _) => Refresh();
+        _menu.Opening += (_, _) => Refresh();
 
         _icon = new NotifyIcon
         {
             Icon = IconFactory.CreateTrayIcon(),
             Text = T("tray.tooltip"),
             Visible = true,
-            ContextMenuStrip = menu,
+            ContextMenuStrip = _menu,
         };
 
         _icon.DoubleClick += (_, _) => SettingsRequested?.Invoke();
@@ -87,6 +92,8 @@ public sealed class TrayIcon : IDisposable
                 SettingsRequested?.Invoke();
             }
         };
+
+        ApplyLanguage();
     }
 
     /// <summary>Raised on "Open settings", a double-click, or the About item.</summary>
@@ -101,11 +108,43 @@ public sealed class TrayIcon : IDisposable
     /// <summary>Raised on "Exit".</summary>
     public event Action? ExitRequested;
 
+    /// <summary>The tray's context menu, for the tests.</summary>
+    internal ContextMenuStrip? Menu => _menu;
+
     /// <summary>Updates the menu state and tooltip from the current settings.</summary>
     public void Update(AppSettings settings, bool clockVisible, string? hotkeyDisplay)
     {
         _settings = settings;
         Refresh(clockVisible, hotkeyDisplay);
+    }
+
+    /// <summary>
+    /// Shows the menu and the tooltip in <paramref name="language"/>: the
+    /// existing items are relabelled in place, never recreated, so their
+    /// handlers, their checked state and their order are untouched. The menu's
+    /// reading direction follows the language.
+    /// </summary>
+    public void SetLanguage(Language language)
+    {
+        if (_language == language)
+        {
+            return;
+        }
+
+        _language = language;
+        ApplyLanguage();
+    }
+
+    private void ApplyLanguage()
+    {
+        _settingsItem.Text = T("tray.openSettings");
+        _aboutItem.Text = T("tray.about");
+        _exitItem.Text = T("tray.exit");
+        _lockPosition.Text = T("tray.lock");
+        _topmost.Text = T("tray.alwaysOnTop");
+        _clickThrough.Text = T("tray.clickThrough");
+        _menu.RightToLeft = _language == Language.Persian ? RightToLeft.Yes : RightToLeft.No;
+        Refresh();
     }
 
     private void Refresh() => Refresh(null, null);
