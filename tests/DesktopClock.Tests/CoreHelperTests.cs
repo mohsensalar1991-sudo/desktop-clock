@@ -226,11 +226,11 @@ public sealed class CoreHelperTests
     /// <summary>
     /// The last days of Esfand sit in the window where the Persian and Gregorian
     /// years disagree, which is where a converter is most likely to slip a day.
-    /// The expected Gregorian date of the last day is derived from
-    /// <see cref="JalaliCalendar.Nowruz"/> rather than written by hand, and the
-    /// five years below were chosen to cover leap, common-after-leap and the case
-    /// where two consecutive years' Nowruz differ. The last-day values are the
-    /// ones ICU reports for those years.
+    /// The expected date of the last day is derived from the NEXT year's Nowruz
+    /// (the last day of year N is the day before Nowruz(N + 1)) rather than
+    /// written by hand; the five years below cover leap, common-after-leap and
+    /// the case where two consecutive years' Nowruz fall on different days.
+    /// The last-day values are the ones ICU reports for those years.
     /// </summary>
     [Theory]
     [InlineData(1399, 30)] // leap
@@ -243,7 +243,7 @@ public sealed class CoreHelperTests
         int days = JalaliCalendar.DaysInMonth(year, 12);
         Assert.Equal(expectedLastDay, days);
 
-        var lastDayOfYear = JalaliCalendar.Nowruz(year).AddDays(-1);
+        var lastDayOfYear = JalaliCalendar.Nowruz(year + 1).AddDays(-1);
 
         for (int day = 1; day <= days; day++)
         {
