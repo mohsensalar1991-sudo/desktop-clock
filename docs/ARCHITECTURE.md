@@ -434,5 +434,9 @@ cannot catch a bug in window creation, and in v1.0.0 nothing did: 138 unit tests
 passed and the EXE still crashed on every start-up. `DesktopClock.App.UiTests`
 creates the real widget window on the Windows runner, so the class name, the
 extended styles, the mutex and the hand-over message are asserted by execution
-rather than by inspection. Anything that needs an HWND belongs there, not in the
-core suite.
+rather than by inspection. Since v1.0.2 it also builds and shows the settings
+window and every page, measures the fixed card with real GDI+ text and checks the
+topmost band against a covering window while another process owns the foreground
+— the settings layout and the foreground lock are exactly the kind of thing a
+non-Windows test cannot see. Anything that needs an HWND belongs there, not in
+the core suite.

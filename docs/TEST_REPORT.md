@@ -26,7 +26,7 @@ says exactly what to do.
 | Projects | `tests/DesktopClock.Tests` (`net10.0`, any OS) and `tests/DesktopClock.App.UiTests` (`net10.0-windows10.0.19041.0`, Windows only) |
 | Tests | **166 core + 51 UI** |
 | Runners | GitHub Actions: core on `ubuntu-latest`, UI on `windows-latest`, .NET 10 SDK |
-| Result (v1.0.2) | ✅ run 50269114032, commit `43461db`: **166/166 core**, **51/51 UI** |
+| Result (v1.0.2) | ✅ run 50272523595, commit `6b917de`: **166/166 core**, **51/51 UI** |
 
 The core count includes every theory row (each `InlineData` is a test case).
 
@@ -244,12 +244,12 @@ nothing between events.
 
 | | |
 |---|---|
-| Published EXE, x64, single file, self-contained, compressed | **55,670,813 bytes** (about 53 MB) |
+| Published EXE, x64, single file, self-contained, compressed | **55,670,799 bytes** (about 53 MB) |
 | File version written into the EXE | **1.0.2.0** |
 | Release build | 0 errors; 8 warnings, all cosmetic (see below) |
 | Core unit test suite | **166 tests, 166 passed** (Linux runner) — includes the schema 1 → 2 migration, the extreme `ClockSamples`, shadow and alignment validation |
 | Windows UI test suite | **51 tests, 51 passed** (a real Windows desktop) — the settings window and every page, monitor resolution, the fixed card and shadows with real GDI+ measurement, and the topmost band over a covering window / player |
-| Last verified run | run 50269114032, commit `43461db` (both jobs green) |
+| Last verified run | run 50272523595, commit `6b917de` (both jobs green) |
 | Build host | GitHub Actions `windows-latest` / `ubuntu-latest`, .NET SDK 10 |
 
 The build warnings are style-level only: CA1716 (`ILog.Error` name), CA1822
@@ -287,7 +287,7 @@ Rounded frame / dark title bar | `DwmSetWindowAttribute` | High (cosmetic only; 
 Borderless fullscreen + topmost | ordinary window stacking | High
 Exclusive fullscreen | **impossible by OS design** | documented limitation
 
-### ✅ Executed on the Windows runner (v1.0.2, run 50269114032)
+### ✅ Executed on the Windows runner (v1.0.2, run 50272523595)
 
 | Behaviour | What the test did |
 |---|---|
