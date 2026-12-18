@@ -13,8 +13,16 @@
       strings localized, tested on its own. Checkpoint
       `checkpoint/v1.0.3-stage-2-localization-core` at `9a5f5f3` (run 50306038209:
       175 core, 72 UI)
-- [ ] Stage 3 — Persian RTL and English LTR, language selector, saved
-      language, independent of the clock and calendar settings
+- [x] Stage 3A — interface language selection and persistence: English /
+      فارسی on the General page, saved in `settings.ui.json`
+      (`"language": "en"/"fa"`), restored at start-up, applied to the
+      settings window, the tray and the clock's menu, independent of the
+      clock and calendar settings. Checkpoint
+      `checkpoint/v1.0.3-stage-3a-language-selection` at `0685e7f` (run
+      50327066038: 176 core, 89 UI)
+- [ ] Stage 3B — Persian RTL and English LTR layout (sidebar on the right in
+      Persian, labels/controls mirrored, Persian typography); awaiting
+      approval. Tag: `checkpoint/v1.0.3-stage-3b-persian-rtl`
 - [ ] Stage 4 — Checkbox, radio, toggle and button visual states
 - [ ] Stage 5 — Minimize, maximize, restore and close; title-bar double-click
 - [ ] Stage 6 — Settings UI/UX refinement and the live preview

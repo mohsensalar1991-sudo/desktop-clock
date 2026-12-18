@@ -21,18 +21,29 @@ commit SHAs, the test results and the rollback procedure.
   71 Windows UI tests passed.
 - Stage 2: every visible text of the settings window, the tray, the clock's
   menu and the error dialogs comes from one bilingual table
-  (`Core/Localization/Strings.cs`, English and Persian) in the current language;
-  the enum captions come from the same table. Checkpoint at `9a5f5f3`
+  (`Core/Localization/Strings.cs`, English and Persian) in the current
+  language; the enum captions come from the same table. Checkpoint at `9a5f5f3`
   (`checkpoint/v1.0.3-stage-2-localization-core`); run 50306038209 — 175 core
-  and 72 Windows UI tests passed. The window is still English-only until
-  Stage 3 adds the selector, its persistence and the Persian layout.
+  and 72 Windows UI tests passed.
+- Stage 3A: the interface language can be chosen on the General page (an
+  Interface card, English / فارسی in their own scripts), saved immediately in
+  `settings.ui.json` (`"language": "en"/"fa"` — never in the clock's
+  `settings.json`), restored at start-up, and applied to the settings window,
+  the tray menu and the clock's menu (in place, with the menu's reading
+  direction). Switching rebuilds the window from the same edit clone: unsaved
+  edits, the selected page and the window size survive; Cancel does not undo
+  it; no preview is raised and the clock's settings are untouched. Checkpoint
+  at `0685e7f` (`checkpoint/v1.0.3-stage-3a-language-selection`); run
+  50327066038 — 176 core and 89 Windows UI tests passed. The window is still
+  left-to-right in both languages until 3B.
 
 | Stage | State |
 |---|---|
 | 0 — baseline and recovery preparation | done — `453af19`, `checkpoint/v1.0.3-stage-0-baseline` |
 | 1 — Settings initial size and layout | done — `d696cd3`, `checkpoint/v1.0.3-stage-1-settings-layout` |
 | 2 — Persian/English localization infrastructure | done — `9a5f5f3`, `checkpoint/v1.0.3-stage-2-localization-core` |
-| 3 — Persian RTL and English LTR | pending — next |
+| 3A — interface language selection and persistence | done — `0685e7f`, `checkpoint/v1.0.3-stage-3a-language-selection` |
+| 3B — Persian RTL and English LTR | pending — next (awaiting approval) |
 | 4 — Control visual states | pending |
 | 5 — Standard window controls | pending |
 | 6 — Settings UI/UX refinement and preview | pending |

@@ -5,6 +5,72 @@ defect and its cause.
 
 ---
 
+## 2026-12 — v1.0.3, stage 3A: the interface language in settings.ui.json
+
+**Decision.** The interface language is a property of the window, the tray and
+the clock's menu, not of the clock. It is stored in `settings.ui.json` beside
+the clock's `settings.json` (`"language": "en"/"fa"`), through the same
+`UiStateStore` as the window size: the clock's configuration schema stays
+exactly as it is, export/import are untouched, and the two values never
+interfere (a wrongly typed size is ignored on its own; so is an unknown
+language). Missing or invalid opens in English. The choice is saved **the
+moment it is made** — it is not a clock edit — so Cancel does not undo it and
+no live preview is raised.
+
+**Selector.** A new first card on the General page ("Interface") holds one
+combo: English / فارسی, each language named in its own script in both
+interface languages so it can be found whichever one is showing. It sits on
+General, not on Date & Time, where the date-digit "Language" combos live.
+
+**Switching.** `ApplyLanguage` saves, sets `_language`, rebuilds the window
+from the same `_edit` clone (`BuildWindow` keeps `_selectedPage`, the window
+size and every unsaved edit) and raises `LanguageChanged` once. The rebuild is
+deferred with `BeginInvoke`, the same way the preset combo reloads its page,
+so the combo is not disposed inside its own `SelectedIndexChanged`. The
+window's own caption bar is not part of the rebuilt shell and is set again on
+every switch — the first run of the stage showed it keeping the old language.
+
+**Host, tray and menu.** `ClockApplicationContext` reads the language once at
+start-up and passes it to `WidgetForm` and `TrayIcon`; `LanguageChanged`
+relabels both through `SetLanguage`, which changes the existing items in
+place (same objects, same handlers, same order) and sets the menu's
+`RightToLeft`. The clock's window caption stays
+`AppEnvironment.WidgetWindowTitle` — the single-instance hand-over finds the
+window by it. The startup-failure and settings-open dialogs use the saved
+language too.
+
+**Corrections (no rollback).** The first run (50324171266) built and passed
+176/176 core but 85/89 UI: the caption bar kept the old language (above);
+`UiStateStore.Load` called `TryGetInt32` on a JSON String (`"tall"`), which
+throws rather than returning false, so one wrongly typed size escaped and
+lost a valid language — the value kind is checked first now, as the language
+already was; and the unsaved-edit test asked `ShowPage("DateTime")`, whose
+identity is `"Date & Time"`. `96377b4` corrected all three. The second run
+(50325380522) passed 88/89: `TopmostTests.TopmostIsSetAndClearedFromTheWindowStyles`
+saw the clock without `WS_EX_TOPMOST` right after starting; the topmost code
+is unchanged since v1.0.2 and the same test passed in every earlier run — the
+runner's foreground window changed at that instant and the foreground lock
+swallowed the single `SetWindowPos`. `0685e7f` lets the test initialise the
+clock again for up to two seconds before failing the assertion (the same
+call, not an extra one the product makes); no product code changed.
+
+**Tests.** `UiStateStoreTests` (8) on the file alone — missing, round trip,
+Stage-1 file, unknown language, a wrong-typed size or language, enum names,
+broken file, language with size. `SettingsWindowTests` (7 new): default
+English, switching to Persian (title, captions, heading, the file, no preview,
+`settings.json` not written), restart in the chosen language, switching back,
+unsaved edits kept across a switch, the clock and calendar settings untouched
+by a switch (applied values compared with the defaults), invalid language
+falls back to English; the text-table test now runs in both languages.
+`TrayIconTests` and `WidgetWindowTests` — the tray and the clock's menu follow
+the language, relabelling the same items in place. `StringsTests` —
+`PersianTextsKeepTheTechnicalNamesIntact` (the technical names, paths and
+shortcuts stay as written in the Persian text). The stage's green run is
+50327066038: 176/176 core, 89/89 UI, checkpoint
+`checkpoint/v1.0.3-stage-3a-language-selection` at `0685e7f`.
+
+---
+
 ## 2026-12 — v1.0.3, stage 2: one bilingual table behind every visible text
 
 **Decision.** Before any Persian layout exists, every visible string is moved

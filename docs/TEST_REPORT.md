@@ -24,11 +24,12 @@ says exactly what to do.
 |---|---|
 | Framework | xUnit 2.9.2 |
 | Projects | `tests/DesktopClock.Tests` (`net10.0`, any OS) and `tests/DesktopClock.App.UiTests` (`net10.0-windows10.0.19041.0`, Windows only) |
-| Tests | **175 core + 72 UI** on `feature/ui-ux-v1.0.3` (shipped v1.0.2: 166 + 51) |
+| Tests | **176 core + 89 UI** on `feature/ui-ux-v1.0.3` (shipped v1.0.2: 166 + 51) |
 | Runners | GitHub Actions: core on `ubuntu-latest`, UI on `windows-latest`, .NET 10 SDK |
 | Result (v1.0.2) | ✅ run 50273549017, commit `0b84503` (code in `6b917de`): **166/166 core**, **51/51 UI** |
 | Result (v1.0.3, stage 1) | ✅ run 50301220033, commit `d696cd3`: **166/166 core**, **71/71 UI** |
 | Result (v1.0.3, stage 2) | ✅ run 50306038209, commit `9a5f5f3`: **175/175 core**, **72/72 UI** |
+| Result (v1.0.3, stage 3A) | ✅ run 50327066038, commit `0685e7f`: **176/176 core**, **89/89 UI** |
 
 The core count includes every theory row (each `InlineData` is a test case).
 
@@ -36,8 +37,41 @@ The core count includes every theory row (each `InlineData` is a test case).
 
 | | |
 |---|---|
-| Tests | **175 core + 72 UI** (9 new core tests and 21 new Windows UI tests since v1.0.2) |
-| Last verified run (stage 2) | ✅ run 50306038209, commit `9a5f5f3`: 175/175 core, 72/72 UI |
+| Tests | **176 core + 89 UI** (10 new core tests and 38 new Windows UI tests since v1.0.2) |
+| Last verified run (stage 3A) | ✅ run 50327066038, commit `0685e7f`: 176/176 core, 89/89 UI |
+
+New in stage 3A (✅ executed; the core test on the Linux runner, the others on
+the Windows runner):
+
+| Test | What it locks down |
+|---|---|
+| `StringsTests.PersianTextsKeepTheTechnicalNamesIntact` | Every technical name, file name and shortcut (Desktop Clock, portable.txt, Ctrl/Alt/Shift/Win, PotPlayerMini64, Task Manager, ARGB, JSON, AM / PM, ISO 8601, …) stays as written in the Persian text too |
+| `UiStateStoreTests.MissingFileLoadsDefaults` | No `settings.ui.json` → no language, no size |
+| `UiStateStoreTests.LanguageRoundTripsThroughTheFile` | `"language": "fa"` / `"en"` is written and read back |
+| `UiStateStoreTests.AStageOneFileLoadsInEnglishAndKeepsItsSize` | A Stage-1 file (size only) opens in English and keeps its size |
+| `UiStateStoreTests.AnUnknownLanguageIsIgnoredAndTheSizeKept` | `"language": "xx"` is ignored; the size still loads |
+| `UiStateStoreTests.LanguageAndSizeDoNotInterfere` | A wrong-typed or out-of-range size keeps a valid language; a wrong-typed language keeps a valid size |
+| `UiStateStoreTests.EnumNamesAreAccepted` | `"Persian"` / `"english"` read like `"fa"` / `"en"` |
+| `UiStateStoreTests.ABrokenFileLoadsDefaults` | A broken file is the same as no file |
+| `UiStateStoreTests.SavingKeepsTheSizeWithTheLanguage` | Both values round-trip together and no `.tmp` is left |
+| `SettingsWindowTests.TheWindowOpensInEnglishByDefault` | English title, captions and combo by default |
+| `SettingsWindowTests.ChoosingPersianSwitchesAndSavesTheWindow` | Persian title, captions and heading after selecting فارسی; `"language": "fa"` saved; no preview; `settings.json` not written |
+| `SettingsWindowTests.RestartingOpensInTheChosenLanguage` | A new window on the same folder opens in Persian with the combo on فارسی |
+| `SettingsWindowTests.SwitchingBackToEnglishRestoresEveryCaption` | Persian → English restores every caption and writes `"en"` |
+| `SettingsWindowTests.ChangingTheLanguageKeepsUnsavedEdits` | An unsaved change survives a language switch; the switch raises no preview |
+| `SettingsWindowTests.TheInterfaceLanguageDoesNotTouchTheClockOrCalendar` | Clock and calendar fields applied after a switch equal the defaults; no `settings.json` written |
+| `SettingsWindowTests.AnInvalidLanguageFallsBackToEnglish` | `"language": "xx"` opens in English with no error and a usable window |
+| `SettingsWindowTests.EveryVisibleTextComesFromTheStringsTable` (extended) | Every visible text is from the table of the current language in English and after switching to Persian |
+| `TrayIconTests.TheTrayMenuFollowsTheLanguage` | The tray menu is Persian and right-to-left, and `SetLanguage` relabels the same items in place |
+| `WidgetWindowTests.TheClockMenuFollowsTheLanguage` | The clock's right-click menu follows the language the same way |
+
+Also in stage 3A: `TopmostTests.TopmostIsSetAndClearedFromTheWindowStyles`
+now initialises the clock again for up to 2 s before failing the topmost
+assertion (the runner's foreground change can swallow one `SetWindowPos`; run
+50325380522 saw it). No product code changed.
+
+The Persian texts are now shown in a real window on the runner (stage 3A);
+the layout is still left-to-right until stage 3B.
 
 New in stage 2 (✅ executed; the 9 core tests on the Linux runner, the UI test
 on the Windows runner):
@@ -53,11 +87,7 @@ on the Windows runner):
 | `StringsTests.AMissingKeyFallsBackToTheKeyItself` | A missing key returns itself instead of an empty string |
 | `StringsTests.EveryEnumCaptionComesFromTheTable` | Every `EnumDisplay.Describe(value, language)` caption is one of the table's texts |
 | `StringsTests.EnumCaptionsDifferBetweenTheLanguagesExceptTheSharedNames` | The enum captions differ between the languages except the shared names (AM / PM, ق.ظ / ب.ظ) |
-| `SettingsWindowTests.EveryVisibleTextComesFromTheStringsTable` | The real window: the title, every navigation caption, every page heading, every check box and every action button come from the table and none shows a raw key |
-
-The Persian texts are tested in Core only; the window is still English-only
-until stage 3 adds the selector and the Persian layout, so no Persian text has
-been seen in a window on the runner yet.
+| `SettingsWindowTests.EveryVisibleTextComesFromTheStringsTable` | The real window: the title, every navigation caption, every page heading, every check box and every action button come from the table and none shows a raw key. (Extended in stage 3A to run in Persian too.) |
 
 New in stage 1 (Windows runner, ✅ executed):
 
@@ -464,6 +494,33 @@ most likely to surface a real problem.
     auto-hide if you need the clock hidden there.
 37. Give the Persian and the Gregorian date different fonts, sizes and weights.
     ★ Pass: each line keeps its own look, and a saved preset carries both.
+
+**v1.0.3 Stage 3A checks (interface language)**
+
+38. Open Settings → General. The first card is *Interface*, with *Interface
+    language*. Choose **فارسی**. ★ Pass: the title bar, every navigation
+    caption, page heading, description, button, check box, hint, message box
+    and the footer switch to Persian at once; the window does not close or
+    resize; the selected page and any unsaved change stay. Choose **English**:
+    everything is back.
+39. Close the settings window and quit from the tray, then start the clock
+    again. ★ Pass: the settings window, the tray menu and the clock's
+    right-click menu all open in the chosen language; `settings.ui.json` next
+    to `settings.json` reads `"language": "fa"` or `"en"`, and `settings.json`
+    was not rewritten by the change.
+40. Switch the language while the clock shows Persian digits next to a
+    Gregorian date (or English digits next to a Persian date). ★ Pass: the
+    digits and the calendar keep their own settings — the interface language
+    changes nothing on the clock.
+41. Open Settings, change a setting without pressing Apply, then switch the
+    interface language. ★ Pass: the change is still shown; Cancel restores
+    the clock's previous look but leaves the interface language as chosen.
+42. Close the app, delete or corrupt `settings.ui.json`, start again. ★ Pass:
+    the window opens in English with the default size, the clock starts, and
+    the log has no error.
+43. Open the tray menu and the clock's right-click menu in Persian. ★ Pass:
+    the items are in Persian, the menu reads right to left, and every item
+    still does what it did in English.
 
 **Resource measurement (items 8–9 of section 4)**
 

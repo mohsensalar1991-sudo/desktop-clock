@@ -17,7 +17,7 @@ The v1.0.2 release commit is `43461db` (the `v1.0.2` tag), kept by
 `backup/v1.0.2-stable`; the branch starts from `3a7fbfb` (`main`: v1.0.2 plus
 three docs/manifest-only commits).
 
-**Progress on the branch.** Stages 0–2 are done and tagged:
+**Progress on the branch.** Stages 0–3A are done and tagged:
 
 - Stage 0 — baseline and the checkpoint system, `453af19`,
   `checkpoint/v1.0.3-stage-0-baseline`.
@@ -31,15 +31,23 @@ three docs/manifest-only commits).
   menu take a `Language` (default English); 9 `StringsTests` in Core and a UI
   test on the real window. `9a5f5f3`, `checkpoint/v1.0.3-stage-2-localization-core`
   (run 50306038209: 175 core, 72 Windows UI tests).
+- Stage 3A — the interface language is chosen on the General page (Interface
+  card, English / فارسی in their own scripts), saved immediately in
+  `settings.ui.json` (`"language": "en"/"fa"`, never `settings.json`),
+  restored at start-up and applied to the window, the tray and the clock's
+  menu; switching rebuilds from the same edit clone (unsaved edits, page and
+  window size survive), raises no preview, and Cancel does not undo it.
+  `0685e7f`, `checkpoint/v1.0.3-stage-3a-language-selection` (run
+  50327066038: 176 core, 89 Windows UI tests).
 
-**Next: stage 3 — the language selector, its persistence and the Persian
-layout.** Add the setting in the settings window, saved in `UiStateStore`
-(`"language": "en"/"fa"`, never in the clock's `AppSettings`), pass it to the
-settings window, the tray and the clock's menu, and lay the window out
-right-to-left in Persian (navigation on the right, labels and controls aligned
-to the right) and left-to-right in English. Changing the language must not
-touch the clock's appearance, digits or calendar. Then freeze with
-`checkpoint/v1.0.3-stage-3-persian-rtl`.
+**Next: stage 3B — the Persian right-to-left layout (awaiting approval).**
+The window is still left-to-right in both languages. 3B adds the
+`RightToLeftLayout = false` + explicit placement (sidebar on the right, labels
+and controls mirrored per row, footer mirrored, slider mirrored, nav glyph and
+accent bar swapped, Persian font fallback, measured combo drop-down width) and
+tests at 96–192 DPI. It must not touch clock rendering, monitors, hotkeys or
+the schema. Then freeze with
+`checkpoint/v1.0.3-stage-3b-persian-rtl`.
 
 **Shipped: v1.0.2** (v1.0.1 opened blank settings; v1.0.0 crashed on start-up
 — both kept for the record).
@@ -122,6 +130,21 @@ touch the clock's appearance, digits or calendar. Then freeze with
 - **`AppEnvironment.WidgetWindowTitle` is not translated.** `InstanceChannel`
   finds the running clock's window by that caption for the single-instance
   hand-over, and the borderless clock never shows it.
+- **The interface language lives in `settings.ui.json`** (`UiState.UiLanguage`,
+  `"language": "en"/"fa"`), never in the clock's `settings.json`. Switching
+  it goes through `SettingsWindow.ApplyLanguage`: it saves, rebuilds from the
+  same `_edit` clone, and must set the window's own `Text` again (the rebuild
+  does not touch the caption bar). The choice is immediate: Cancel does not
+  undo it and no `PreviewChanged` is raised. `ShowPage` takes the page's
+  identity (`"Date & Time"`, not `"DateTime"`), and `UiStateStore.Load` checks
+  a JSON value kind before `TryGetInt32` (which throws on a String).
+- **Menu relabelling is in place.** `TrayIcon.SetLanguage` and
+  `WidgetForm.SetLanguage` relabel the existing items and set the menu's
+  `RightToLeft`; never recreate the items or re-wire their handlers.
+- **The topmost UI test retries briefly.** `TopmostIsSetAndClearedFromTheWindowStyles`
+  initialises the clock again for up to 2 s before failing: the runner's
+  foreground change can swallow one `SetWindowPos` (run 50325380522), and the
+  clock's guard only re-asserts when something covers it.
 - **`WM_HOTKEY` does not arrive at the form's `WndProc`.** `RegisterHotKey` posts
   to the thread queue; `HotkeyMessageFilter` is what routes it. Do not move that
   handling back into `WndProc`.
@@ -162,7 +185,8 @@ touch the clock's appearance, digits or calendar. Then freeze with
 | Single instance, hand-over | `Core/Settings/InstanceIdentity.cs`, `App/Services/SingleInstanceGuard.cs`, `InstanceChannel.cs` |
 | A settings page or its layout | `App/SettingsUi/SettingsWindow.cs`, `SettingsUi/Theme.cs` |
 | The settings window's size arithmetic | `App/SettingsUi/SettingsWindowMetrics.cs` |
-| The settings window's own state | `App/SettingsUi/UiStateStore.cs` (`settings.ui.json`) |
+| The settings window's own state (size, language) | `App/SettingsUi/UiStateStore.cs` (`settings.ui.json`) |
+| The interface language at start-up and after a switch | `SettingsWindow.ApplyLanguage`, `TrayIcon.SetLanguage`, `WidgetForm.SetLanguage`, `ClockApplicationContext` |
 | Interface text (English/Persian) | `Core/Localization/Strings.cs`, `Language.cs` |
 | Settings model / defaults | `Core/Settings/AppSettings.cs`, `DefaultSettings.cs` |
 | Validation rules | `Core/Settings/SettingsValidator.cs` |
