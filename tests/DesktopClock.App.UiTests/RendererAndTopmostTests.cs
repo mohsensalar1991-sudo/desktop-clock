@@ -255,6 +255,16 @@ public sealed class TopmostTests
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
 
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    private static readonly IntPtr HWND_TOPMOST = new(-1);
+
     [Fact]
     public void TopmostIsSetAndClearedFromTheWindowStyles()
     {
@@ -262,7 +272,6 @@ public sealed class TopmostTests
         {
             using var session = new WidgetSession();
             session.Widget.Initialize();
-            Application.DoEvents();
 
             long style = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
             Assert.True((style & 0x00080000) != 0, "WS_EX_LAYERED was lost.");
@@ -277,7 +286,22 @@ public sealed class TopmostTests
                 return;
             }
 
-            Assert.True((style & WS_EX_TOPMOST) != 0, $"The clock is not in the topmost band after starting: style 0x{style:X}.");
+            if ((style & WS_EX_TOPMOST) == 0)
+            {
+                bool visible = IsWindowVisible(session.Widget.Handle);
+                bool raised = SetWindowPos(session.Widget.Handle, HWND_TOPMOST, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010);
+                int error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                long after = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
+                Application.DoEvents();
+                long later = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
+
+                throw new Xunit.Sdk.XunitException(
+                    $"The clock is not in the topmost band after starting: style 0x{style:X}, window visible {visible}, " +
+                    $"SetWindowPos returned {raised} (error {error}), style after 0x{after:X}, after DoEvents 0x{later:X}, " +
+                    $"widget visible {session.Widget.IsWidgetVisible}, handle 0x{session.Widget.Handle.ToInt64():X}.");
+            }
+
+            Application.DoEvents();
 
             var settings = DefaultSettings.Create();
             settings.Window.AlwaysOnTop = false;

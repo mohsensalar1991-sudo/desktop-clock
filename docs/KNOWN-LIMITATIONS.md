@@ -24,9 +24,23 @@ actually use:
 - Windows' own Films & TV
 
 In these modes the video is an ordinary window covering the screen, so a topmost
-window stays visible. The "Keep the clock above fullscreen video" option
-re-asserts that topmost position every four seconds, which is what keeps the
-clock from being pushed behind a player's own overlay.
+window stays visible. The "Keep the clock above fullscreen video" option (on by
+default) watches the Z-order and re-asserts the topmost band, without taking
+focus, whenever a visible window is in front of the clock and overlaps it. Since
+v1.0.2 the check is driven by the Z-order rather than a fixed timer: it runs at
+once when another application takes the foreground (which is when a player goes
+fullscreen or promotes itself), resets to one second when the clock is covered,
+and backs off to eight seconds while nothing covers it.
+
+**A player that keeps re-asserting its own topmost position.** A player with a
+"Stay on Top: Always" option re-inserts itself at the top of the topmost band
+continuously, so it can sit above the clock during playback whatever the clock
+does. PotPlayer, for example, cycles its stay-on-top mode with Ctrl+T (Always /
+While playing in fullscreen mode / Never); with "Never" or with "While playing
+in fullscreen mode" the clock stays visible, because the player is then not
+competing for the top of the band. This is a player setting, not something the
+clock can win without fighting it in a loop, and it is documented rather than
+hidden.
 
 **The supported alternative for exclusive mode.** Turn on *Behaviour → Hide the
 clock while these applications are in front* and add the player's process name
@@ -170,10 +184,13 @@ adapter and port, so they are stable across reboots and disconnects — but they
 - swap the primary display.
 
 When the saved name is gone, the clock falls back to the monitor containing the
-saved coordinates, then to the primary display, and **keeps the saved name and
-position** so it returns correctly if that display comes back. If you genuinely
-change ports, just drag the clock where you want it once; the new position is
-saved.
+saved position's centre (then to any monitor intersecting the saved rectangle),
+and finally to the primary display, and **keeps the saved name and position** so
+it returns correctly if that display comes back. While dragging, and when the
+clock is following its own position, a pointer that is in no display at all goes
+to the nearest display rather than to the primary. If you genuinely change ports,
+just drag the clock where you want it once; the new position and display are
+saved when the drag ends.
 
 ---
 
@@ -184,6 +201,12 @@ new scale. This is correct and necessary, but it means that while you drag acros
 the boundary there is one frame where the clock is drawn at the old size before
 the rebuild completes. It is not visible in normal use (the rebuild happens in the
 same mouse-move message) but is noted for completeness.
+
+The settings window is laid out in 96-DPI units scaled to `DeviceDpi`, and
+rebuilds its whole layout when it moves to a display with another DPI, so it is
+usable at 100%, 125%, 150% and 200%. The combined case — the settings window
+open on a 150% display while the clock sits on a 200% display — is on the manual
+checklist, because the CI runner has a single display at 100%.
 
 ---
 
