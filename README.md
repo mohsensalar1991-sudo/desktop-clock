@@ -5,9 +5,13 @@ sidebar gadget but designed for a modern second monitor: time, the Persian
 (Solar Hijri) date and the Gregorian date, on a card you can make fully
 transparent, semi-transparent or solid.
 
-**Download:** [DesktopClock.exe (v1.0.0)](https://github.com/mohsensalar1991-sudo/desktop-clock/releases/download/v1.0.0/DesktopClock.exe)
+**Download:** [DesktopClock.exe (v1.0.1)](https://github.com/mohsensalar1991-sudo/desktop-clock/releases/download/v1.0.1/DesktopClock.exe)
 — one self-contained x64 file, no .NET install, no administrator rights.
 First run shows a SmartScreen prompt (unsigned): **More info → Run anyway**.
+
+> **Use 1.0.1 or later.** The 1.0.0 build crashed on start-up on every machine
+> (`Win32Exception: Window class name is not valid`); 1.0.1 fixes it. See
+> [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md).
 
 Built for one job — staying visible and readable on a secondary display while a
 video plays fullscreen — with the smallest resource footprint a native Windows
@@ -36,6 +40,9 @@ dotnet build DesktopClock.sln -c Release
 
 # Test (runs on any OS)
 dotnet test tests/DesktopClock.Tests/DesktopClock.Tests.csproj -c Release
+
+# Window creation, single instance and hotkey routing (Windows only)
+dotnet test tests/DesktopClock.App.UiTests/DesktopClock.App.UiTests.csproj -c Release
 
 # Publish one self-contained EXE
 powershell -ExecutionPolicy Bypass -File tools/Publish.ps1

@@ -57,10 +57,11 @@
 
 | | |
 |---|---|
-| Core unit tests | **152 defined, 152 passing** on the Linux runner (includes 8 new `InstanceIdentityTests`) |
-| Windows UI tests | **9 tests, run on the `windows-latest` runner** — they create a real HWND, so they are the only ones that can catch the v1.0.0 crash |
-| App build | ✅ builds on `windows-latest` (0 errors) |
-| Publish | ✅ `DesktopClock.exe` produced, version 1.0.1, uploaded as the `DesktopClock-win-x64` artifact and attached to release `v1.0.1` |
+| Core unit tests | **152 defined, 152 passing** on the Linux runner (includes 14 new `InstanceIdentityTests`) |
+| Windows UI tests | **20 tests, all passing on the `windows-latest` runner** — they create a real HWND, so they are the only ones that can catch the v1.0.0 crash |
+| App build | ✅ builds on `windows-latest` (0 errors, 4 style warnings) |
+| Publish | ✅ `DesktopClock.exe` produced — 55,659,210 bytes, file version 1.0.1 — uploaded as the `DesktopClock-win-x64` artifact and attached to release `v1.0.1` |
+| Last verified run | run 50234784276, commit `2643652` (both jobs green, 20/20 UI tests) |
 | What cannot be tested here | the manual checklist in `TEST_REPORT.md` §6 (two monitors, a real video player, sign-in startup) |
 
 ### v1.0.0 defect and its fix

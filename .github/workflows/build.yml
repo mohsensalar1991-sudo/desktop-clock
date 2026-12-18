@@ -161,8 +161,17 @@ jobs:
           RELEASE_TITLE: Desktop Clock 1.0.1
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists; replacing its executable and notes."
+            echo "Release $RELEASE_TAG already exists; replacing its executable, docs and notes."
             gh release upload "$RELEASE_TAG" artifacts/win-x64/DesktopClock.exe --clobber
+            # The docs are release assets too; without this they keep the content
+            # they were first uploaded with, however much the repository moved on.
+            gh release upload "$RELEASE_TAG" \
+              docs/PERSIAN-INSTALL.md \
+              docs/PERSIAN-MANUAL.md \
+              docs/KNOWN-LIMITATIONS.md \
+              docs/RELEASE_NOTES.md \
+              docs/settings.example.json \
+              --clobber
             # Without this the body keeps whatever it was created with — v1.0.1
             # was first published carrying v1.0.0's notes.
             gh release edit "$RELEASE_TAG" \
