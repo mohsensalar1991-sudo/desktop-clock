@@ -128,6 +128,10 @@ Windows accounts. Two installations in different folders (or one installed and
 one portable) each keep their own settings, and each runs one instance — two
 clocks can appear on the same screen if both are started.
 
+The single-instance key is derived from that folder (`InstanceIdentity`), and the
+mutex lives in the `Local\` namespace, so the separation is enforced twice: by the
+name itself and by the Windows session.
+
 This is intentional: it lets a portable copy on removable media coexist with an
 installed copy without either one overwriting the other's setup. It is not a
 bug, but it is a way to confuse yourself, so it is documented.
@@ -198,8 +202,25 @@ roadmap as a preset feature rather than a theme follower.
 ## 12. Verified where?
 
 See `docs/TEST_REPORT.md` for exactly which of these were tested and which were
-read from documentation. In particular, everything in this file that describes
-runtime behaviour on Windows (fullscreen compositing, DPI transitions, tray
-behaviour, hotkey conflicts) is **documented but not executed** in the
-development environment, which has no Windows desktop. The manual test checklist
-in that report lists what to confirm on a real Windows 11 machine.
+read from documentation.
+
+Since v1.0.1 there are two test suites with different reach:
+
+- `tests/DesktopClock.Tests` runs anywhere. It covers the calendar and settings
+  logic, but it has no Windows desktop and cannot create a window.
+- `tests/DesktopClock.App.UiTests` runs on the Windows CI runner only. It creates
+  the real widget window, reads its extended styles back, and exercises the mutex
+  and the hand-over message. **This is the suite that would have caught the v1.0.0
+  start-up crash**, and it is why the crash cannot silently return.
+
+What even the Windows runner does not prove, because it is a virtual machine with
+no second monitor, no video player and no interactive user:
+
+- multi-monitor placement, disconnection and DPI transitions
+- behaviour over fullscreen video
+- tray-icon interaction and hotkey conflicts with real applications
+- start-with-Windows registration surviving a real sign-out
+- idle memory, CPU and start-up latency under real conditions
+
+Those remain the manual checklist's job, and no claim in these documents upgrades
+them past what was actually executed.

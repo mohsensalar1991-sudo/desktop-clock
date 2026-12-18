@@ -83,6 +83,7 @@ Program.Main                       [STAThread]
  ├─ AppEnvironment                  paths, portable mode, HKCU Run key
  ├─ FileLog                         %LOCALAPPDATA%\DesktopClock\desktopclock-YYYYMMDD.log
  ├─ SingleInstanceGuard             Local\DesktopClock.<hash of data dir>
+ │   └─ InstanceIdentity            per-installation key (unit tested)
  ├─ SettingsStore.Load()            validates and repairs, quarantines a broken file
  └─ ClockApplicationContext         ApplicationContext, owns everything
      ├─ WidgetForm      (layered, borderless, no taskbar, no activation)
@@ -91,10 +92,16 @@ Program.Main                       [STAThread]
      │   └─ Timer × 4              render tick, topmost re-assert, position
      │                             persistence, display-change settle
      ├─ HotkeyManager              RegisterHotKey on the widget's HWND
+     │   └─ HotkeyMessageFilter    IMessageFilter that receives WM_HOTKEY
      ├─ ForegroundWatcher          SetWinEventHook(EVENT_SYSTEM_FOREGROUND)
      ├─ TrayIcon                   NotifyIcon + ContextMenuStrip
      └─ SettingsWindow             created on demand, edits a clone
 ```
+
+A second launch, when the mutex is already held, does not reach any of that: it
+resolves the same `InstanceIdentity`, posts
+`InstanceChannel.ShowMessageName` to the running widget, and exits. The widget
+shows itself and raises `ShowRequested`, which opens the settings window.
 
 **There is exactly one thread.** The foreground hook is `WINEVENT_OUTOFCONTEXT`,
 so its callback is delivered to the existing message loop rather than on a
@@ -176,9 +183,35 @@ weight is stored so that change is possible without a migration.
 
 ## 6. Window behaviour
 
+**Window creation.** The widget is an ordinary WinForms `Form` and keeps the window
+class WinForms registers for it. `CreateParams.ClassName` is deliberately **not**
+set: that property names an *already registered* system class to derive from, and
+`NativeWindow.WindowClass.RegisterClass` calls `GetClassInfo` on it and throws for
+anything else. Assigning an invented name there is a start-up crash, which is what
+v1.0.0 shipped. `CreateParams` therefore changes only the extended styles.
+
 **Styles.** `WS_EX_TOOLWINDOW` (no taskbar button, no Alt+Tab), no caption or
 sizing frame, `WS_EX_LAYERED` (required for `UpdateLayeredWindow`), and
 `WS_EX_NOACTIVATE` so a click never takes focus from the video.
+
+**Single instance.** Two separate mechanisms, because they answer different
+questions:
+
+- *Exclusion* is a named mutex, `Local\DesktopClock.<FNV-1a of the data folder>`
+  (`InstanceIdentity`, unit tested). The mutex is created unowned and then acquired
+  with a bounded wait, so a second launch cannot be told it is a duplicate before
+  the first has actually taken ownership, and an owner that died is detected as
+  `AbandonedMutexException` and taken over rather than blocking the program forever.
+  `Local\` plus a per-user data folder gives both session and user isolation.
+- *Hand-over* is a message the OS registers by name
+  (`RegisterWindowMessage("DesktopClock.Application.ShowSettings")`), posted to the
+  widget found by its caption. A registered message has the same id in every process
+  of the session, needs no window class, and cannot collide with a fixed `WM_APP`
+  constant chosen by someone else.
+
+**Global hotkeys.** `RegisterHotKey` posts `WM_HOTKEY` to the *thread* queue, not to
+the window, so it is routed by an `IMessageFilter` installed before the message loop
+starts. Handling it in the form's `WndProc` — as v1.0.0 did — means it never arrives.
 
 **Always on top.** `HWND_TOPMOST` plus a 4-second re-assertion with
 `SWP_NOACTIVATE`. Another topmost window (a player's overlay) can be inserted
@@ -225,7 +258,7 @@ and it returns focus on close.
   clone onto the live object and saves; *Cancel* drops the clone and re-applies
   the live object. No restart, ever.
 
-## 8. Native API surface
+ ## 8. Native API surface
 
 Deliberately small — everything is in `Native/NativeMethods.cs`:
 
@@ -237,6 +270,9 @@ Deliberately small — everything is in `Native/NativeMethods.cs`:
 | `EnumDisplayMonitors`, `GetMonitorInfo`, `EnumDisplayDevices` | monitor enumeration, work areas, friendly names |
 | `GetDpiForMonitor` (shcore) | effective DPI per monitor |
 | `RegisterHotKey` / `UnregisterHotKey` | global shortcuts |
+| `RegisterWindowMessage` | the second-launch hand-over message |
+| `FindWindow` | locating the running widget **by caption**, never by class |
+| `PostMessage` | delivering the hand-over message |
 | `SetWinEventHook` (EVENT_SYSTEM_FOREGROUND) | auto-hide watching, no polling |
 | `DwmSetWindowAttribute` | Windows 11 rounded frame and dark frame for the settings window |
 | `ChooseColor` (comdlg32) | native colour picker |
@@ -282,6 +318,7 @@ src/DesktopClock.App/      Windows-only
   SettingsUi/              SettingsWindow, theme and custom controls
   Services/                environment, tray, single instance, foreground watcher, icons
 tests/DesktopClock.Tests/  xUnit, no Windows required
+tests/DesktopClock.App.UiTests/  xUnit, Windows only: real HWNDs, styles, mutex, hand-over
 tools/                     Build.ps1, Test.ps1, Publish.ps1
 docs/                      this file and the delivery documents
 ```
@@ -290,3 +327,11 @@ The split exists for one practical reason: **the core can be tested without
 Windows**. The GitHub Actions workflow runs the full suite on Linux on every
 push, which is what makes the calendar and settings logic verifiable from a
 development environment that has no Windows desktop.
+
+The second split exists for the opposite reason. A suite with no Windows desktop
+cannot catch a bug in window creation, and in v1.0.0 nothing did: 138 unit tests
+passed and the EXE still crashed on every start-up. `DesktopClock.App.UiTests`
+creates the real widget window on the Windows runner, so the class name, the
+extended styles, the mutex and the hand-over message are asserted by execution
+rather than by inspection. Anything that needs an HWND belongs there, not in the
+core suite.

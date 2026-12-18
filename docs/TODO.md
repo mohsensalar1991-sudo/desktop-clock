@@ -1,16 +1,18 @@
 # TODO
 
-Version 1 is implemented and published. Everything here is follow-up work or
+Version 1.0.1 is implemented and published. Everything here is follow-up work or
 verification that can only happen on a Windows 11 desktop.
 
-## Before calling 1.0 "verified on hardware"
+## Before calling 1.0.1 "verified on hardware"
 
-- [ ] Run the manual checklist in `TEST_REPORT.md` §6 on Windows 11 (30 items)
+- [ ] Run the manual checklist in `TEST_REPORT.md` §6 on Windows 11.
+      Item 1 (start-up) is the one v1.0.0 failed; items 2-3 are the hand-over.
 - [ ] Fix anything it finds
 - [ ] Measure and record: idle RAM, idle CPU (seconds on / seconds off), cold
       start-up time — into `TEST_REPORT.md` §4 (labelled unmeasured on purpose)
-- [ ] Confirm the Settings window's DPI behaviour at 150% (item 8)
-- [ ] Confirm the display-disconnect path with two real monitors (item 6)
+- [ ] Confirm the Settings window's DPI behaviour at 150%
+- [ ] Confirm the display-disconnect path with two real monitors
+- [ ] Confirm the second launch finds a *hidden* clock and re-shows it (item 3)
 
 ## Worth doing next
 
@@ -41,8 +43,19 @@ verification that can only happen on a Windows 11 desktop.
 
 ## Housekeeping
 
-- [ ] Two xUnit analyser warnings remain (both cosmetic): `ILog.Error` name
-      (`CA1716`) and `SettingsStore.Import` could be static (`CA1822`). Neither
-      affects behaviour; renaming `Error` would churn every call site.
+- [ ] Remaining analyser warnings are cosmetic: `ILog.Error` name (`CA1716`),
+      `SettingsStore.Import` and `AppEnvironment.OpenInExplorer` could be static
+      (`CA1822`), `Program.HandOverToRunningInstance` takes `ILog` where it could
+      take `FileLog` (`CA1859`). None affects behaviour; renaming `Error` would
+      churn every call site.
 - [ ] The `Actions` warnings about Node.js 20 are from the workflow's action
       versions and are resolved by the runner, not by this repo.
+
+## Done since 1.0.0
+
+- [x] Fixed the start-up crash (`CreateParams.ClassName`)
+- [x] Separated single-instance exclusion (mutex) from hand-over (registered message)
+- [x] Fixed `WM_HOTKEY` never reaching the application
+- [x] Added the missing version properties so `Set-Version.ps1` does something
+- [x] Stopped the workflow overwriting the v1.0.0 release from `main`
+- [x] Added the Windows UI test project that creates a real window

@@ -38,10 +38,18 @@ public sealed class SingleInstanceTests
     {
         string key = UniqueKey();
         using var first = new SingleInstanceGuard(key);
-        using var second = new SingleInstanceGuard(key);
-
         Assert.True(first.IsFirstInstance);
-        Assert.False(second.IsFirstInstance);
+
+        // A Win32 mutex is owned per thread and is re-entrant: waiting for it on the
+        // very thread that owns it succeeds again. Two launches are two *processes*,
+        // so the second guard has to be taken on another thread to mean anything.
+        SingleInstanceGuard? second = null;
+        var thread = new Thread(() => second = new SingleInstanceGuard(key));
+        thread.Start();
+        thread.Join();
+
+        using var other = second!;
+        Assert.False(other.IsFirstInstance);
     }
 
     [Fact]
@@ -67,6 +75,26 @@ public sealed class SingleInstanceTests
 
         using var afterRestart = new SingleInstanceGuard(key);
         Assert.True(afterRestart.IsFirstInstance);
+    }
+
+    [Fact]
+    public void ASecondLaunchAfterACleanExitBecomesTheFirstInstance()
+    {
+        string key = UniqueKey();
+
+        using (var first = new SingleInstanceGuard(key))
+        {
+            Assert.True(first.IsFirstInstance);
+        }
+
+        // The new process arrives on its own thread, as a real launch would.
+        SingleInstanceGuard? restarted = null;
+        var thread = new Thread(() => restarted = new SingleInstanceGuard(key));
+        thread.Start();
+        thread.Join();
+
+        using var instance = restarted!;
+        Assert.True(instance.IsFirstInstance);
     }
 
     [Fact]

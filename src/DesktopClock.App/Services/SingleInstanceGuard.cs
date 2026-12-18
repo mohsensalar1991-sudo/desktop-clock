@@ -28,12 +28,14 @@ public sealed class SingleInstanceGuard : IDisposable
     private static readonly TimeSpan FirstInstanceTimeout = TimeSpan.FromSeconds(2);
 
     private readonly Mutex _mutex;
+    private readonly int _ownerThreadId;
     private bool _owned;
 
     public SingleInstanceGuard(string instanceKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(instanceKey);
 
+        _ownerThreadId = Environment.CurrentManagedThreadId;
         _mutex = new Mutex(initiallyOwned: false, MutexPrefix + instanceKey, out _);
 
         try
@@ -60,13 +62,21 @@ public sealed class SingleInstanceGuard : IDisposable
     {
         if (_owned)
         {
-            try
+            // A Win32 mutex is owned by a thread, not by a process, and only its
+            // owner may release it. In the product the guard is created and disposed
+            // on the same thread, so this always holds; if it ever does not, leaving
+            // the mutex alone is still correct, because the kernel releases it when
+            // the process exits.
+            if (Environment.CurrentManagedThreadId == _ownerThreadId)
             {
-                _mutex.ReleaseMutex();
-            }
-            catch (ApplicationException)
-            {
-                // Released on a different thread or never taken; nothing to do.
+                try
+                {
+                    _mutex.ReleaseMutex();
+                }
+                catch (ApplicationException)
+                {
+                    // Never actually taken; nothing to release.
+                }
             }
 
             _owned = false;
