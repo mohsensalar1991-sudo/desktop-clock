@@ -127,6 +127,27 @@ A chroma-key window (`TransparencyKey`) was rejected: it cannot express a
 semi-transparent card at all, and anti-aliased rounded corners against a
 transparency colour produce visible fringing.
 
+### A fixed background
+
+By default (`appearance.fixedSize`, schema 2) the card is sized from the widest
+text the current settings can produce, not from the text of the moment:
+`ClockSamples` returns the extreme candidates — the widest digit in every
+position (`88:88:88`, with `:` and a space, with and without the 12-hour
+marker), every Persian weekday × month and every Gregorian weekday × month —
+and `ClockRenderer.MeasureFixedContent` measures them with the actual font. The
+result is cached against a key over the settings that decide it (fonts, sizes,
+formats, visibility, alignment, scale, gap), so it is computed once per
+settings change and the per-second path does no extra measuring. The three
+lines are centred inside the card.
+
+With `fixedSize` off, `MeasureContent` sizes the card from today's text, as
+1.0.0 and 1.0.1 did.
+
+A card shadow (`appearance.cardShadow`, 0–100) is drawn as concentric rounded
+outlines behind the card. The window grows by the shadow spread on each side
+and `WidgetFrame.CardBounds` is the card inset by that spread; with no shadow
+the card fills the window exactly as before.
+
 ### Not repainting when nothing changed
 
 `WidgetFrame.Signature` is a string over the drawn text, the size and the
@@ -173,10 +194,20 @@ weight is stored so that change is possible without a migration.
 - Resolution order when restoring: exact device name → whichever monitor
   contains the saved centre point → any monitor intersecting the saved rect →
   primary.
+- **A point in no display gets the nearest display**, not the primary: the
+  distance is squared against each monitor's rectangle (`MonitorService.GetMonitorAt`),
+  so a pointer in the gap between two displays, or on the edge of a rotated one,
+  does not make a drag jump across the desktop.
+- **"Remember position" follows the display the clock is on.** While dragging,
+  the pointer's display is the current one; when the drag ends, the display under
+  the clock and the position are both saved at once. At startup and on a display
+  change, the remembered device name is tried first, then the remembered
+  position.
 - **The remembered coordinates and device name are never overwritten when the
-  preferred display is missing.** The clock temporarily moves somewhere visible,
-  and returns when the display does. This is the requirement that the clock must
-  not jump to the primary and stay there.
+  preferred display is missing.** The clock temporarily moves to the default
+  corner of a display that is there, keeps the preferred position in memory, and
+  returns to it when the display does. `WidgetForm._onFallbackMonitor` is what
+  stops the fallback position from being mistaken for the user's choice.
 - `WM_DISPLAYCHANGE` and `WM_DPICHANGED` trigger a re-layout after a short settle
   timer, because during a mode change `EnumDisplayMonitors` can still report the
   old geometry.
@@ -213,10 +244,23 @@ questions:
 the window, so it is routed by an `IMessageFilter` installed before the message loop
 starts. Handling it in the form's `WndProc` — as v1.0.0 did — means it never arrives.
 
-**Always on top.** `HWND_TOPMOST` plus a 4-second re-assertion with
-`SWP_NOACTIVATE`. Another topmost window (a player's overlay) can be inserted
-above ours; re-inserting at the top of the topmost band is the reliable, cheap
-countermeasure that changes no focus.
+**Always on top.** `HWND_TOPMOST` plus a guard that re-asserts the topmost band
+with `SWP_NOACTIVATE` only when it is actually needed. `WindowManager.IsCoveredByTopmostWindow`
+walks the Z-order from `GetTopWindow(0)` down to our own handle and reports a
+visible, non-iconic topmost window that overlaps `WidgetBounds`; only then is
+`RaiseTopmost` called. The guard's interval starts at one second, doubles after
+three consecutive quiet checks up to eight seconds, and drops back to one second
+when covered. It is re-armed at once when the clock is shown and, through the
+same `EVENT_SYSTEM_FOREGROUND` hook the auto-hide feature uses, 300 ms after
+another application comes to the foreground — which is when a player goes
+fullscreen or puts itself on top. Raising our own window produces a foreground
+event for our own process; that one is ignored.
+
+This is what keeps the clock above a player's topmost window, without taking
+focus and without a `SetWindowPos` every tick. A player that keeps re-asserting
+its own topmost position while playing can still sit above the clock during
+playback; that is documented as a player-specific limitation rather than solved
+by fighting it in a loop.
 
 **Click-through.** `WS_EX_TRANSPARENT | WS_EX_LAYERED` makes hit-testing fall
 through. Because that also makes the clock's own context menu unreachable, the
@@ -257,6 +301,43 @@ and it returns focus on close.
   which the host applies to the live widget (the live preview). *Apply* copies the
   clone onto the live object and saves; *Cancel* drops the clone and re-applies
   the live object. No restart, ever.
+- **Schema 2 (v1.0.2) turns the fixed background on for older files.** v1.0.0 and
+  v1.0.1 wrote `fixedSize: false` without ever reading it, so the upgrade
+  switches it on and logs that it did. From schema 2 on the stored value is the
+  user's. New values — clock alignment, card shadow, higher text-shadow range —
+  are part of the preset too.
+
+### The settings window's layout
+
+v1.0.1's settings window opened blank on a real machine. The page was built from
+nested `AutoSize` + `AutoSizeMode.GrowAndShrink` panels with `Dock = Top`
+children inside `AutoScroll` containers, and a `FlowLayoutPanel` with
+`FlowDirection = TopDown`, `WrapContents = false`, `Dock = Top`; measured with
+width 0 (which is what a `Panel` whose layout has not run yet reports) the
+whole page came out with no usable height.
+
+v1.0.2 replaces that with explicit layout in `SettingsUi/Theme.cs`:
+
+- `StackPanel : Panel` positions every visible child itself, top to bottom, at
+  the width of the stack and the height the child sets; it never asks WinForms
+  to measure an auto-sized, docked control. `ContentHeight` is the sum of the
+  child heights and the gaps; a child of height 0 is skipped.
+- `CardPanel : Panel` owns one `StackPanel Body` and `Fit()` sizes the card to
+  its rows: `Height = Body.ContentHeight + Padding.Vertical`. The page calls
+  `Fit()` on every card once all its rows have been added, then sizes itself
+  from `ContentHeight`.
+- Every row is a plain `Panel` with the label column and the control placed at
+  explicit coordinates. Label heights come from
+  `TextRenderer.MeasureText(..., WordBreak | TextBoxControl)` with the actual
+  font at the current DPI; control heights from their own size (combo boxes
+  from their font).
+- Every number is written in 96-DPI units and multiplied by
+  `DeviceDpi / 96`. The form uses `AutoScaleMode.None` and rebuilds itself at
+  the display's DPI on `WM_DPICHANGED` and when its handle is first created if
+  the DPI differs from the system DPI it was constructed with.
+- The whole build (shell, navigation, page) is wrapped in a handler that logs
+  the exception and shows it in the window instead of leaving it empty; each
+  page build has the same treatment and falls back to an error page.
 
  ## 8. Native API surface
 
@@ -273,7 +354,8 @@ Deliberately small — everything is in `Native/NativeMethods.cs`:
 | `RegisterWindowMessage` | the second-launch hand-over message |
 | `FindWindow` | locating the running widget **by caption**, never by class |
 | `PostMessage` | delivering the hand-over message |
-| `SetWinEventHook` (EVENT_SYSTEM_FOREGROUND) | auto-hide watching, no polling |
+| `SetWinEventHook` (EVENT_SYSTEM_FOREGROUND) | auto-hide watching and topmost re-arm, no polling |
+| `GetTopWindow` / `GetWindow` / `GetWindowRect` / `IsIconic` | Z-order walk for the topmost guard |
 | `DwmSetWindowAttribute` | Windows 11 rounded frame and dark frame for the settings window |
 | `ChooseColor` (comdlg32) | native colour picker |
 

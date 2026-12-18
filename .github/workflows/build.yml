@@ -98,12 +98,28 @@ jobs:
           dotnet test tests/DesktopClock.App.UiTests/DesktopClock.App.UiTests.csproj
           -c Release
           --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=ui-test-results.trx"
 
       - name: List failed UI tests
         if: failure()
         shell: pwsh
         run: |
           Write-Host "::error title=UI TESTS FAILED::See the test output above for the failing test name and message."
+          $files = Get-ChildItem -Recurse -Filter ui-test-results.trx -ErrorAction SilentlyContinue
+          foreach ($file in $files) {
+            [xml]$trx = Get-Content -Raw $file.FullName
+            $failed = $trx.SelectNodes("//*[local-name()='UnitTestResult' and @outcome='Failed']")
+            foreach ($node in $failed) {
+              $name = $node.GetAttribute("testName")
+              Write-Host "::error title=UI TEST FAILED::$name"
+              $message = $node.SelectSingleNode(".//*[local-name()='Message']")
+              if ($message -and $message.InnerText) {
+                $text = ($message.InnerText -replace '\s+', ' ').Trim()
+                if ($text.Length -gt 700) { $text = $text.Substring(0, 700) }
+                Write-Host "::error title=MESSAGE::$text"
+              }
+            }
+          }
 
       - name: Publish single-file x64
         shell: pwsh
