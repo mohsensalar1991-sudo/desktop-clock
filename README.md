@@ -5,6 +5,10 @@ sidebar gadget but designed for a modern second monitor: time, the Persian
 (Solar Hijri) date and the Gregorian date, on a card you can make fully
 transparent, semi-transparent or solid.
 
+**Download:** [DesktopClock.exe (v1.0.0)](https://github.com/mohsensalar1991-sudo/desktop-clock/releases/download/v1.0.0/DesktopClock.exe)
+— one self-contained x64 file, no .NET install, no administrator rights.
+First run shows a SmartScreen prompt (unsigned): **More info → Run anyway**.
+
 Built for one job — staying visible and readable on a secondary display while a
 video plays fullscreen — with the smallest resource footprint a native Windows
 program can have.

@@ -4,20 +4,25 @@ Read this first when resuming work.
 
 ## Where things stand
 
-Version 1 is implemented and pushed to
-`https://github.com/mohsensalar1991-sudo/desktop-clock`. The core builds and its
-133 unit tests run on the Linux CI runner; the WinForms app builds and the EXE is
-published on the Windows runner of the same workflow. Nothing is left
-half-written.
+Version 1 is implemented, verified and published:
+`https://github.com/mohsensalar1991-sudo/desktop-clock`.
+
+- Core: 138 unit tests, all passing (Linux runner).
+- App: builds on the Windows runner with 0 errors; publishes the single-file EXE.
+- Release: **v1.0.0** with `DesktopClock.exe` (55,658,244 bytes) attached:
+  https://github.com/mohsensalar1991-sudo/desktop-clock/releases/tag/v1.0.0
+
+Nothing is left half-written.
 
 ## What to do next
 
-1. **Check the latest workflow run.** If either job is red, read the failing step
-   (`github_checks` with the job id prints the failing test names directly). The
-   two most recent fixes are in `docs/DEVELOPMENT_LOG.md`.
-2. **If the Windows job is green**, the artifact `DesktopClock-win-x64` on the run
-   page contains `DesktopClock.exe` plus the docs. That is the deliverable.
-3. Then work through `docs/TODO.md`, starting with the manual checklist.
+1. **Copy the EXE to a Windows 11 machine and run the manual checklist**
+   (`docs/TEST_REPORT.md` §6) — 30 items. That is the only verification left.
+2. Record the measured idle RAM/CPU and start-up time in `TEST_REPORT.md` §4
+   (currently labelled unmeasured on purpose).
+3. For a new version: bump `Directory.Build.props` (or `tools/Set-Version.ps1`),
+   push to `main`. The workflow re-uploads the EXE to the v1.0.0 release; change
+   the version in `.github/workflows/build.yml` if you want a new tag.
 
 ## Things that will bite you if you do not know them
 

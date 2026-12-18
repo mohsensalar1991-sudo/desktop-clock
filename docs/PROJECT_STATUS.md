@@ -3,7 +3,8 @@
 | | |
 |---|---|
 | Version | 1.0.0 |
-| State | **Version 1 feature-complete; unit tests green; Windows build in CI** |
+| State | **Delivered: unit tests green (138/138), app builds, EXE published, release v1.0.0 attached** |
+| Release | https://github.com/mohsensalar1991-sudo/desktop-clock/releases/tag/v1.0.0 |
 | Architecture | C# / .NET 10 LTS, WinForms + raw Win32 (see `ARCHITECTURE.md`) |
 | Platform | Windows 11 x64 (ARM64 buildable) |
 | Distribution | One self-contained single-file EXE, no runtime install, no admin |

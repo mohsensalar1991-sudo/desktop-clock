@@ -1,18 +1,16 @@
 # TODO
 
-Version 1 is feature-complete. Everything here is follow-up work, ordered by
-what actually matters.
+Version 1 is implemented and published. Everything here is follow-up work or
+verification that can only happen on a Windows 11 desktop.
 
-## Before calling 1.0 shipped
+## Before calling 1.0 "verified on hardware"
 
 - [ ] Run the manual checklist in `TEST_REPORT.md` §6 on Windows 11 (30 items)
 - [ ] Fix anything it finds
 - [ ] Measure and record: idle RAM, idle CPU (seconds on / seconds off), cold
-      startup time, published EXE size — into `TEST_REPORT.md` §4. The numbers
-      there are currently labelled unmeasured on purpose.
+      start-up time — into `TEST_REPORT.md` §4 (labelled unmeasured on purpose)
 - [ ] Confirm the Settings window's DPI behaviour at 150% (item 8)
 - [ ] Confirm the display-disconnect path with two real monitors (item 6)
-- [ ] Tag `v1.0.0` and attach the EXE to a GitHub release
 
 ## Worth doing next
 
