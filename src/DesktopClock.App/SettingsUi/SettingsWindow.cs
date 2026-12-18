@@ -1560,7 +1560,10 @@ public sealed class SettingsWindow : Form
     {
         SettingsCloner.CopyInto(_edit, _live);
         Applied?.Invoke(_live);
-        _statusText.Text = "Saved at " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ".";
+        if (_statusText is not null)
+        {
+            _statusText.Text = "Saved at " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ".";
+        }
     }
 
     private void ApplyAndClose()
@@ -1590,7 +1593,10 @@ public sealed class SettingsWindow : Form
         try
         {
             _store.Export(_edit, dialog.FileName);
-            _statusText.Text = $"Exported to {dialog.FileName}";
+            if (_statusText is not null)
+            {
+                _statusText.Text = $"Exported to {dialog.FileName}";
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

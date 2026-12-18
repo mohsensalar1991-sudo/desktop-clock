@@ -383,7 +383,7 @@ public sealed class ClockRenderer : IDisposable
     }
 
     /// <summary>The widest of the ten digits, measured with the actual font.</summary>
-    private string WidestDigit(Formatting.NumeralSystem system, Font font)
+    private string WidestDigit(NumeralSystem system, Font font)
     {
         string widest = ClockSamples.Digits(system)[0];
         float widestWidth = 0f;

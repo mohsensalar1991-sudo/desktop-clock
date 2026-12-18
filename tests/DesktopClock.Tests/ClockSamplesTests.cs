@@ -73,7 +73,7 @@ public sealed class ClockSamplesTests
 
         var numeric = new PersianDateSettings { Format = PersianDateFormat.Numeric, Numerals = NumeralSystem.Persian };
         var numericSamples = ClockSamples.PersianDateSamples(numeric, "۸");
-        Assert.Equal(1, numericSamples.Count);
+        Assert.Single(numericSamples);
         Assert.Equal("۸۸۸۸/۸۸/۸۸", numericSamples[0]);
     }
 
@@ -101,12 +101,12 @@ public sealed class ClockSamplesTests
 
         var numeric = new GregorianDateSettings { Format = GregorianDateFormat.Numeric };
         var numericSamples = ClockSamples.GregorianDateSamples(numeric, "8");
-        Assert.Equal(1, numericSamples.Count);
+        Assert.Single(numericSamples);
         Assert.Equal("88/88/8888", numericSamples[0]);
 
         var iso = new GregorianDateSettings { Format = GregorianDateFormat.Iso };
         var isoSamples = ClockSamples.GregorianDateSamples(iso, "8");
-        Assert.Equal(1, isoSamples.Count);
+        Assert.Single(isoSamples);
         Assert.Equal("8888-88-88", isoSamples[0]);
 
         var dayMonth = new GregorianDateSettings { Format = GregorianDateFormat.DayMonth };

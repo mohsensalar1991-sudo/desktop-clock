@@ -96,7 +96,7 @@ public sealed class SettingsWindowTests
 
                 Panel host = FindPageHost(session.Window);
                 Control[] pages = host.Controls.Cast<Control>().Where(control => control.Visible).ToArray();
-                Assert.Equal(1, pages.Length);
+                Assert.Single(pages);
                 Control page = pages[0];
 
                 Assert.True(page.Width >= 300, $"The \"{title}\" page is only {page.Width}px wide.");
