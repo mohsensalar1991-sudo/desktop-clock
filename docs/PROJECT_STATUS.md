@@ -5,7 +5,7 @@
 | Version | 1.0.2 |
 | State | **Bug-fix release: the blank settings window, the monitor jump-back and always-on-top over video are fixed; the fixed background is now the default; 166 core + 51 Windows UI tests green; EXE published to release v1.0.2** |
 | Release | https://github.com/mohsensalar1991-sudo/desktop-clock/releases/tag/v1.0.2 |
-| EXE | https://github.com/mohsensalar1991-sudo/desktop-clock/releases/download/v1.0.2/DesktopClock.exe — 55,670,799 bytes, file version 1.0.2.0 |
+| EXE | https://github.com/mohsensalar1991-sudo/desktop-clock/releases/download/v1.0.2/DesktopClock.exe — 55,670,810 bytes (a few bytes vary per build), file version 1.0.2.0 |
 | Superseded | v1.0.1 (blank settings window) and v1.0.0 (crashed on start-up) — kept for the record, do not use |
 | Architecture | C# / .NET 10 LTS, WinForms + raw Win32 (see `ARCHITECTURE.md`) |
 | Platform | Windows 11 x64 (ARM64 buildable) |
@@ -72,8 +72,8 @@
 | Core unit tests | **166 defined, 166 passing** on the Linux runner |
 | Windows UI tests | **51 tests, all passing on the `windows-latest` runner** — settings window layout (5), monitor resolution (12), fixed card and shadows with real GDI+ measurement (10), topmost band (4), plus the 19 from v1.0.1 |
 | App build | ✅ builds on `windows-latest` (0 errors, 8 style warnings) |
-| Publish | ✅ `DesktopClock.exe` produced — 55,670,799 bytes, file version 1.0.2.0 — uploaded as the `DesktopClock-win-x64` artifact and attached to release `v1.0.2` |
-| Last verified run | run 50272523595, commit `6b917de` (both jobs green) |
+| Publish | ✅ `DesktopClock.exe` produced — 55,670,810 bytes (a few bytes vary per build), file version 1.0.2.0 — uploaded as the `DesktopClock-win-x64` artifact and attached to release `v1.0.2` |
+| Last verified run | run 50273549017, commit `0b84503` — code `6b917de`, verified green in run 50272523595; both jobs green again (both jobs green) |
 | What cannot be tested here | the manual checklist in `TEST_REPORT.md` §6 (two monitors, a real video player, sign-in startup, idle resource use) |
 
 ### v1.0.2 defects and their fixes

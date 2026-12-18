@@ -11,12 +11,13 @@ crashed on start-up — both kept for the record).
 - Windows UI: **51 tests** on the `windows-latest` runner, all passing — they
   create real windows, show the settings window and every page, measure the fixed
   card with real GDI+, and check the topmost band.
-- Release: **v1.0.2** with `DesktopClock.exe` attached (55,670,799 bytes, file
-  version 1.0.2.0):
+- Release: **v1.0.2** with `DesktopClock.exe` attached (55,670,810 bytes in
+  run 50273549017, file version 1.0.2.0; a few bytes vary per build):
   https://github.com/mohsensalar1991-sudo/desktop-clock/releases/tag/v1.0.2
 - Direct EXE:
   https://github.com/mohsensalar1991-sudo/desktop-clock/releases/download/v1.0.2/DesktopClock.exe
-- Last verified run: 50272523595, commit `6b917de` (both jobs green).
+- Last verified run: 50273549017, commit `0b84503` (code in `6b917de`, verified
+  in run 50272523595; both jobs green).
 
 ## What to do next
 
