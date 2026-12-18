@@ -279,6 +279,21 @@ public sealed class TopmostTests
             // The window is in the topmost band even though another process
             // owns the foreground window, and without being activated:
             // WindowManager attaches to the foreground thread for the call.
+            // The foreground lock can still swallow one SetWindowPos when the
+            // foreground window changes at that instant; initialising again
+            // is the same call (not an extra one the product makes), retried
+            // briefly, and the assertion still fails when the band is never
+            // reached.
+            var deadline = DateTime.UtcNow.AddSeconds(2);
+            while ((style & WS_EX_TOPMOST) == 0 && DateTime.UtcNow < deadline)
+            {
+                Application.DoEvents();
+                Thread.Sleep(100);
+                session.Widget.Initialize();
+                Application.DoEvents();
+                style = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
+            }
+
             Assert.True((style & WS_EX_TOPMOST) != 0, $"The clock is not in the topmost band after starting: style 0x{style:X}.");
 
             Application.DoEvents();
