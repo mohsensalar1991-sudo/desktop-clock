@@ -5,6 +5,159 @@ defect and its cause.
 
 ---
 
+## 2026-12 — v1.0.2: four defects reported from a real Windows 11 machine
+
+The v1.0.1 EXE started, showed the clock and handed over to the running copy.
+Four things were still wrong: the settings window was blank, the clock jumped
+back to the primary display when dragged towards a second one, always-on-top did
+not hold over fullscreen video, and the card changed width as the digits did.
+Each has its own cause and its own fix.
+
+### 1. The settings window was blank
+
+**Cause, first half — layout.** v1.0.1 built the pages out of nested
+`AutoSize` + `AutoSizeMode.GrowAndShrink` panels with `Dock = Top` children
+inside `AutoScroll` containers, and a `FlowLayoutPanel` with
+`FlowDirection = TopDown`, `WrapContents = false`, `Dock = Top`. A top-down
+`FlowLayoutPanel` that is measured with width 0 — which is what a `Panel` whose
+layout has not run yet reports — comes out with no usable height, and the
+nested auto-sized, docked children collapsed with it: the whole page was zero
+high. That is why the window opened with its navigation and nothing else.
+
+**Fix.** `SettingsUi/Theme.cs` now has two explicit layout primitives and
+nothing in the settings window uses `AutoSize` or `Dock = Top` for a page:
+
+- `StackPanel : Panel` positions each visible child itself, top to bottom, at
+  the width of the stack and the height the child sets. Every child height is
+  fixed by its creator (a measured label, a card around its rows).
+- `CardPanel : Panel` owns one `StackPanel Body` and `Fit()` sizes the card to
+  its rows. The page calls `Fit()` on every card after its rows are added, then
+  sizes itself from `ContentHeight`.
+
+Every size is written in 96-DPI units and scaled by `DeviceDpi / 96`; the form
+uses `AutoScaleMode.None` and rebuilds at the display's DPI on `WM_DPICHANGED`
+and when its handle is first created. Whole-window and per-page construction
+are wrapped so an exception is logged and shown in the window instead of leaving
+it empty.
+
+**Cause, second half — a `NullReferenceException` in the rewrite.** The first
+version of `CardPanel` set `Padding` before assigning `Body`. Setting `Padding`
+runs a layout (`OnLayout` → `Fit()`), and `Fit()` dereferenced the
+not-yet-assigned `Body`. The new catch-and-show handler turned that into the
+error page, and the Windows UI tests reported the logged exception —
+`System.NullReferenceException at CardPanel.Fit()` — which is how it was found
+and fixed before release (assign `Body` first). This is also why the logging
+matters: `NullLog` hid it for two CI rounds.
+
+**Why the tests now catch it.** `tests/DesktopClock.App.UiTests/SettingsWindowTests.cs`
+creates the window on the Windows runner, shows it, and asserts for every page
+that it has visible controls of a non-zero size, a readable label, bounds inside
+the page, and that its first card is inside the visible part of the page. It
+also fails if the window logged any error, with the logged text in the message.
+This is the regression test for the blank window.
+
+### 2. The clock jumped back to the primary display
+
+Two causes, both in `WidgetForm`:
+
+- "Remember position" resolved the display from the remembered **device name**,
+  which a drag never updated: dragging only changed the saved X/Y. So the next
+  render resolved the display that had been remembered at first placement and
+  pulled the clock back to it. Now, while following its position, the display
+  under the clock's bounds is the current one (`MonitorService.GetMonitorAt`),
+  and a drag end saves the display under the clock together with the position.
+- A pointer in no display at all (the gap between two displays, or the edge of
+  a rotated one) resolved to the **primary** display. `GetMonitorAt` now returns
+  the **nearest** display by squared distance.
+
+A display that is unplugged keeps its remembered name and position in memory
+(`_preferredX/_preferredY`) while the clock sits on a fallback display, and
+returns there when it is plugged back in; the fallback position is not mistaken
+for the user's choice (`_onFallbackMonitor`). A saved position is clamped into
+the work area, negative coordinates included.
+
+### 3. Always on top did not hold over video
+
+This was the root cause of the user's report, and the probe on the CI Windows
+runner found it — the initial design (a fixed timer re-asserting topmost) was not
+enough:
+
+- **`SetWindowPos(HWND_TOPMOST)` is subject to the foreground lock.** From a
+  process that is not the foreground one it returns **true** and does nothing.
+  Probed on the runner: `SetWindowPos` returned `True`, `GetWindowLongPtr(GWL_EXSTYLE)`
+  still lacked `WS_EX_TOPMOST`, with and without `SWP_NOACTIVATE`, hidden or
+  visible. While a fullscreen player owns the foreground window — exactly when
+  the clock is needed — the re-assertion was ignored, so the clock fell behind
+  video. The v1.0.1 four-second re-assertion had the same problem.
+- **The fix:** `WindowManager.SetTopmost` and `RaiseTopmost` attach the UI
+  thread's input to the foreground window's thread (`AttachThreadInput`) for the
+  duration of the `SetWindowPos(HWND_TOPMOST, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)`
+  call, then detach. Probed: the topmost bit is then set and the foreground
+  window does not change — no focus is taken. (`SetWindowPos` without
+  `SWP_NOACTIVATE`, and `SetForegroundWindow` on the widget, also set the bit
+  but took the foreground.)
+- **Re-assert only when needed.** The four-second timer became a guard that
+  walks the Z-order (`GetTopWindow`/`GetWindow(GW_HWNDNEXT)`) from the top down
+  to the clock's handle and raises the clock only when a visible, non-minimised
+  window overlaps its bounds. The interval starts at one second, doubles after
+  three quiet checks up to eight seconds, and resets to one second when covered.
+  The check does not rely on `WS_EX_TOPMOST` being reported by
+  `GetWindowLongPtr`, which the probe showed varies by session.
+- **Re-armed by the host.** When another application takes the foreground,
+  `ClockApplicationContext` calls `OnForegroundApplicationChanged` through the
+  existing foreground hook, and the guard runs 300 ms later — the moment a
+  player goes fullscreen or puts itself on top. The clock's own window raising
+  produces a foreground event for our process, which is ignored.
+- `CreateParams` now also reports `WS_EX_TOPMOST` while the clock should be on
+  top, so a WinForms style refresh (`UpdateStylesCore` rewrites the extended
+  style from `CreateParams`) cannot drop the bit.
+
+**Player-specific limits, documented honestly.** A player that keeps
+re-asserting its own topmost position while playing (PotPlayer's "Stay on Top:
+Always") can still sit above the clock; with "Never" or "While playing in
+fullscreen mode" the clock stays visible. Exclusive fullscreen is still outside
+any window — that is the OS's design, not the clock's.
+
+### 4. The card changed width as the digits did
+
+The card was measured from the text of the moment, so its width followed the
+time: "11:11" is narrower than "20:47". Now, by default
+(`appearance.fixedSize`), the card is sized from the **widest** text the current
+settings can produce — the widest digit in every position, every weekday and
+month name in both calendars, with and without seconds and the 12-hour marker
+(`Core/Formatting/ClockSamples.cs`) — measured with the actual font and cached
+against a key over the settings that decide it, so the per-second path does no
+extra measuring. The text is centred inside the card. The old behaviour is still
+available with `fixedSize: false`.
+
+**Configuration schema 2.** v1.0.0 and v1.0.1 wrote `fixedSize: false` without
+ever reading it. `SettingsStore.Migrate` switches it on for a file older than
+schema 2 and logs that it did; from schema 2 on the stored value is the user's.
+
+### Settings window review
+
+Every existing control is still there; the controls that only existed in the JSON
+are now in the window: clock alignment, text and card shadow strength, fixed
+background size, and independent font family and weight for the Persian and the
+Gregorian date (the font was shared before). Shadows and alignment are carried
+by an appearance preset.
+
+### New tests for all of it
+
+- Core: schema 1 → 2 migration, schema 2 keeping `fixedSize: false`,
+  `CardShadow`/alignment validation and repair, presets carrying the new look
+  values, and `ClockSamplesTests` for the extreme candidates (widest digits,
+  every weekday × month, numeric and ISO forms, the 12-hour markers).
+- Windows UI: the settings window (above), monitor resolution and nearest
+  display (`MonitorServiceTests`), the fixed card, card shadow, alignment and
+  text shadow against real GDI+ measurements (`ClockRendererTests`), and the
+  topmost band (`TopmostTests`). The topmost style assertions run behind a
+  control experiment (a plain `Form { TopMost = true }`): a runner whose session
+  does not report or honour the topmost band skips them rather than claiming a
+  false pass.
+
+---
+
 ## 2026-12 — v1.0.0 start-up crash: "Window class name is not valid"
 
 **Symptom.** On a real Windows 11 machine the released EXE died during start-up:

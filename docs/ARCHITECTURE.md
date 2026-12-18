@@ -245,7 +245,7 @@ the window, so it is routed by an `IMessageFilter` installed before the message 
 starts. Handling it in the form's `WndProc` — as v1.0.0 did — means it never arrives.
 
 **Always on top.** `HWND_TOPMOST` plus a guard that re-asserts the topmost band
-with `SWP_NOACTIVATE` only when it is actually needed. `WindowManager.IsCoveredByTopmostWindow`
+only when it is actually needed. `WindowManager.IsCoveredByTopmostWindow`
 walks the Z-order from `GetTopWindow(0)` down to our own handle and reports any
 visible, non-iconic window in front of the clock that overlaps `WidgetBounds`;
 only then is `RaiseTopmost` called. The clock is topmost, so anything in front
@@ -261,11 +261,24 @@ another application comes to the foreground — which is when a player goes
 fullscreen or puts itself on top. Raising our own window produces a foreground
 event for our own process; that one is ignored.
 
-This is what keeps the clock above a player's topmost window, without taking
-focus and without a `SetWindowPos` every tick. A player that keeps re-asserting
-its own topmost position while playing can still sit above the clock during
-playback; that is documented as a player-specific limitation rather than solved
-by fighting it in a loop.
+**The foreground lock.** `SetWindowPos` to the top of the topmost band is
+subject to the foreground lock: from a process that is not the foreground one
+it returns true and does nothing. Probed on the CI Windows runner: the style
+kept lacking `WS_EX_TOPMOST`, with and without `SWP_NOACTIVATE`, hidden or
+visible. While a fullscreen player owns the foreground window this is exactly
+the situation — which is why the clock fell behind video. `WindowManager`
+therefore attaches its thread's input to the foreground window's thread
+(`AttachThreadInput`) for the duration of the `SetWindowPos(HWND_TOPMOST,
+SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)` call and detaches straight away.
+Probed, the topmost bit is then set and the foreground window does not
+change: no focus is taken. `CreateParams` also reports `WS_EX_TOPMOST` while
+the clock should be on top, so a WinForms style refresh (`UpdateStylesCore`
+rewrites the extended style from `CreateParams`) cannot drop the bit.
+
+This is what keeps the clock above a player's topmost window without taking
+focus. A player that keeps re-asserting its own topmost position while playing
+can still sit above the clock during playback; that is documented as a
+player-specific limitation rather than solved by fighting it in a loop.
 
 **Click-through.** `WS_EX_TRANSPARENT | WS_EX_LAYERED` makes hit-testing fall
 through. Because that also makes the clock's own context menu unreachable, the
@@ -360,7 +373,8 @@ Deliberately small — everything is in `Native/NativeMethods.cs`:
 | `FindWindow` | locating the running widget **by caption**, never by class |
 | `PostMessage` | delivering the hand-over message |
 | `SetWinEventHook` (EVENT_SYSTEM_FOREGROUND) | auto-hide watching and topmost re-arm, no polling |
-| `GetTopWindow` / `GetWindow` / `GetWindowRect` / `IsIconic` | Z-order walk for the topmost guard |
+| `GetTopWindow` / `GetWindow` / `GetWindowRect` / `IsIconic` / `IsWindowVisible` | Z-order walk for the topmost guard |
+| `AttachThreadInput` / `GetCurrentThreadId` | foreground permission for `SetWindowPos`, released at once |
 | `DwmSetWindowAttribute` | Windows 11 rounded frame and dark frame for the settings window |
 | `ChooseColor` (comdlg32) | native colour picker |
 

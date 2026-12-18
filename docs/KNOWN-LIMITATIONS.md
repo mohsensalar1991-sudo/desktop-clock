@@ -32,6 +32,15 @@ once when another application takes the foreground (which is when a player goes
 fullscreen or promotes itself), resets to one second when the clock is covered,
 and backs off to eight seconds while nothing covers it.
 
+**The foreground lock.** `SetWindowPos` to the top of the topmost band is subject
+to the foreground lock: from a process that is not the foreground one it returns
+true and does nothing (probed on the Windows runner, with and without
+`SWP_NOACTIVATE`). While a fullscreen player owns the foreground window this is
+exactly the situation, which is why the v1.0.1 timer re-assertion was ignored.
+Since v1.0.2 the call attaches to the foreground window's thread for its
+duration (`AttachThreadInput`) and detaches at once; probed, the topmost bit is
+then set and the foreground window does not change. Focus is not taken.
+
 **A player that keeps re-asserting its own topmost position.** A player with a
 "Stay on Top: Always" option re-inserts itself at the top of the topmost band
 continuously, so it can sit above the clock during playback whatever the clock
@@ -230,18 +239,29 @@ read from documentation.
 Since v1.0.1 there are two test suites with different reach:
 
 - `tests/DesktopClock.Tests` runs anywhere. It covers the calendar and settings
-  logic, but it has no Windows desktop and cannot create a window.
-- `tests/DesktopClock.App.UiTests` runs on the Windows CI runner only. It creates
-  the real widget window, reads its extended styles back, and exercises the mutex
-  and the hand-over message. **This is the suite that would have caught the v1.0.0
-  start-up crash**, and it is why the crash cannot silently return.
+  logic (166 tests), but it has no Windows desktop and cannot create a window.
+- `tests/DesktopClock.App.UiTests` runs on the Windows CI runner only (51 tests).
+  It creates the real widget window, reads its extended styles back, exercises the
+  mutex and the hand-over message, and since v1.0.2 it also builds and shows
+  every settings page, measures the fixed card with real GDI+ text, resolves
+  monitors from synthetic sets, and checks the topmost band against a covering
+  window and a player while another process owns the foreground. **This is the
+  suite that would have caught the v1.0.0 start-up crash**, and it is why the
+  crash cannot silently return.
+
+The topmost style assertions in that suite sit behind a control experiment (a
+plain `Form { TopMost = true }`): a runner whose session does not report or
+honour the topmost band skips them rather than claiming a false pass. The CI
+runner reported and honoured it, and all of them ran and passed.
 
 What even the Windows runner does not prove, because it is a virtual machine with
 no second monitor, no video player and no interactive user:
 
-- multi-monitor placement, disconnection and DPI transitions
-- behaviour over fullscreen video
+- multi-monitor dragging, disconnection and DPI transitions with real displays
+- behaviour over fullscreen video in a real player (and player-specific
+  stay-on-top modes)
 - tray-icon interaction and hotkey conflicts with real applications
+- the settings window at 125/150/200% on a real display and text scaling
 - start-with-Windows registration surviving a real sign-out
 - idle memory, CPU and start-up latency under real conditions
 

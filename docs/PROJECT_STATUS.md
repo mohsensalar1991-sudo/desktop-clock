@@ -2,10 +2,11 @@
 
 | | |
 |---|---|
-| Version | 1.0.1 |
-| State | **Bug-fix release: v1.0.0's start-up crash fixed; core and Windows UI tests green; EXE published to release v1.0.1** |
-| Release | https://github.com/mohsensalar1991-sudo/desktop-clock/releases/tag/v1.0.1 |
-| Superseded | v1.0.0 — crashed on start-up on Windows; kept for the record, do not use |
+| Version | 1.0.2 |
+| State | **Bug-fix release: the blank settings window, the monitor jump-back and always-on-top over video are fixed; the fixed background is now the default; 166 core + 51 Windows UI tests green; EXE published to release v1.0.2** |
+| Release | https://github.com/mohsensalar1991-sudo/desktop-clock/releases/tag/v1.0.2 |
+| EXE | https://github.com/mohsensalar1991-sudo/desktop-clock/releases/download/v1.0.2/DesktopClock.exe — 55,670,813 bytes, file version 1.0.2.0 |
+| Superseded | v1.0.1 (blank settings window) and v1.0.0 (crashed on start-up) — kept for the record, do not use |
 | Architecture | C# / .NET 10 LTS, WinForms + raw Win32 (see `ARCHITECTURE.md`) |
 | Platform | Windows 11 x64 (ARM64 buildable) |
 | Distribution | One self-contained single-file EXE, no runtime install, no admin |
@@ -14,15 +15,18 @@
 
 ### Core (`src/DesktopClock.Core`, platform independent)
 
-- [x] `JalaliCalendar` — Borkowski/Jalaali break-year rule, exact 1178–1633 Jalali
+- [x] `JalaliCalendar` — Borkowski/Jalaali break-year rule, exact 1799–2254
 - [x] `JalaliDate` — validated value type, month/weekday names, day-of-year
 - [x] `ClockTextFormatter` — 12/24-hour, seconds, both numeral systems, three
       independent date formats, configurable line order, redraw scheduling
+- [x] `ClockSamples` — the widest text the settings can produce (widest digit,
+      every weekday × month, numeric and ISO forms, 12-hour markers)
 - [x] `NumeralConverter` — Latin ↔ Persian digits, reversible
 - [x] `GregorianNames` — fixed English tables, independent of the user's locale
-- [x] Settings model — versioned, 8 sections, three built-in presets
+- [x] Settings model — versioned (schema 2), three built-in presets, fixed
+      background on by default, clock alignment, card shadow
 - [x] `SettingsStore` — atomic save, corruption quarantine, tolerant parse,
-      migration, export/import
+      schema 1 → 2 migration, export/import
 - [x] `SettingsValidator` — clamps and repairs every value, reports what changed
 - [x] `ColorUtil`, `HotkeyText`, `EnumDisplay`, `FileLog`
 
@@ -32,57 +36,77 @@
 - [x] Fully transparent / solid / semi-transparent, rounded corners, optional border
 - [x] Never in the taskbar or Alt+Tab; never takes focus
 - [x] Drag to move, position persisted, position lock
-- [x] Always on top with topmost-band re-assertion
+- [x] Fixed background size by default (`ClockSamples` + cached measurement,
+      text centred inside the card)
+- [x] Text shadow strength and card shadow with room outside the card
+- [x] Always on top: re-asserts the topmost band only when a visible window in
+      front overlaps the clock; `AttachThreadInput` gives the foreground
+      permission without taking focus; re-armed on foreground changes
 - [x] Click-through, with the tray icon and a hotkey as escape routes
 - [x] Per-monitor DPI v2, monitor enumeration with work areas
-- [x] Monitor identity by device name; survives disconnect, reconnect, resolution
-      and layout changes; never silently strands on the primary
+- [x] Monitor identity by device name; nearest display for a pointer in no
+      display; "Remember position" follows the display under the clock; survives
+      disconnect, reconnect, resolution and layout changes
 - [x] System tray icon and menu; double-click opens settings
 - [x] Single instance: named mutex for exclusion, registered message for hand-over
 - [x] Global hotkeys with conflict detection, routed by a message filter
 - [x] Auto-hide while chosen applications are in front (WinEvent hook, no polling)
-- [x] Settings window: 8 pages, live preview, Apply / Cancel / OK, restore defaults
+- [x] Settings window: 8 pages, explicit layout, DPI-scaled, live preview,
+      Apply / Cancel / OK, restore defaults, per-page error reporting
 - [x] Export / import settings
 - [x] Optional start with Windows (HKCU Run key), portable mode
 
 ### Delivery
 
 - [x] `tools/Build.ps1`, `tools/Test.ps1`, `tools/Publish.ps1`
-- [x] GitHub Actions: core tests on Linux, Windows UI regression tests + app build + single-file EXE on Windows
+- [x] GitHub Actions: core tests on Linux, Windows UI tests + app build +
+      single-file EXE on Windows
 - [x] `README.md`, `ARCHITECTURE.md`, `KNOWN-LIMITATIONS.md`, `TEST_REPORT.md`
 - [x] Persian install guide and user manual
-- [x] `settings.example.json`
+- [x] `settings.example.json` (schema 2)
 
 ## Test state
 
 | | |
 |---|---|
-| Core unit tests | **152 defined, 152 passing** on the Linux runner (includes 14 new `InstanceIdentityTests`) |
-| Windows UI tests | **20 tests, all passing on the `windows-latest` runner** — they create a real HWND, so they are the only ones that can catch the v1.0.0 crash |
-| App build | ✅ builds on `windows-latest` (0 errors, 4 style warnings) |
-| Publish | ✅ `DesktopClock.exe` produced — 55,659,210 bytes, file version 1.0.1 — uploaded as the `DesktopClock-win-x64` artifact and attached to release `v1.0.1` |
-| Last verified run | run 50234784276, commit `2643652` (both jobs green, 20/20 UI tests) |
-| What cannot be tested here | the manual checklist in `TEST_REPORT.md` §6 (two monitors, a real video player, sign-in startup) |
+| Core unit tests | **166 defined, 166 passing** on the Linux runner |
+| Windows UI tests | **51 tests, all passing on the `windows-latest` runner** — settings window layout (5), monitor resolution (12), fixed card and shadows with real GDI+ measurement (10), topmost band (4), plus the 19 from v1.0.1 |
+| App build | ✅ builds on `windows-latest` (0 errors, 8 style warnings) |
+| Publish | ✅ `DesktopClock.exe` produced — 55,670,813 bytes, file version 1.0.2.0 — uploaded as the `DesktopClock-win-x64` artifact and attached to release `v1.0.2` |
+| Last verified run | run 50269114032, commit `43461db` (both jobs green) |
+| What cannot be tested here | the manual checklist in `TEST_REPORT.md` §6 (two monitors, a real video player, sign-in startup, idle resource use) |
 
-### v1.0.0 defect and its fix
+### v1.0.2 defects and their fixes
 
-`WidgetForm.CreateParams` assigned an unregistered string to
-`CreateParams.ClassName`. WinForms treats that value as an existing system class
-to derive from, so `Form.CreateHandle` threw
-`Win32Exception: Window class name is not valid` before the first frame. The same
-string was the single-instance lookup and could not have worked either.
+- **Blank settings window.** The v1.0.1 page layout (nested `AutoSize` +
+  `Dock = Top` panels in `AutoScroll` containers, a top-down `FlowLayoutPanel`
+  measured with width 0) collapsed the page to zero height. The window now lays
+  everything out explicitly (`StackPanel`, `CardPanel`), DPI-scaled, with an error
+  page if a build fails. The first rewrite also had a `NullReferenceException`
+  (`Padding` set before `Body` in `CardPanel`), found by the new log assertion in
+  the Windows UI tests and fixed before release.
+- **The clock jumped back to the primary display.** A drag never updated the
+  remembered display name, and a pointer in no display resolved to the primary
+  instead of the nearest display. "Remember position" now follows the display
+  under the clock.
+- **Always on top was ignored from a background process.** `SetWindowPos` is
+  subject to the foreground lock — probed on the Windows runner: it returned true
+  and did nothing while another process owned the foreground, which is exactly
+  the fullscreen-video case. The call now attaches to the foreground thread for
+  its duration (`AttachThreadInput`) without taking focus, and the guard only
+  re-asserts when a visible window in front overlaps the clock.
+- **Fixed background by default.** Configuration schema 2 turns `fixedSize` on for
+  1.0.0/1.0.1 files; from schema 2 on it is the user's choice. New controls:
+  clock alignment, text shadow, card shadow, independent date fonts and weights.
 
-Fixed by removing the assignment, keeping every extended style, and separating the
-two responsibilities: a named mutex for exclusion and a registered window message
-for hand-over. Two further defects on the same path were fixed at the same time
-(`WM_HOTKEY` was never delivered; version properties did not exist). Full account
-in `DEVELOPMENT_LOG.md`.
+Full account in `DEVELOPMENT_LOG.md`.
 
 ## Known gaps (deliberate, documented)
 
 | Gap | Reason |
 |---|---|
 | Exclusive-fullscreen overlay | impossible without a driver or injection — `KNOWN-LIMITATIONS.md` §1 |
+| A player that keeps forcing its own "Stay on Top" (PotPlayer: Always) | player setting, documented in `KNOWN-LIMITATIONS.md` §1 |
 | Exact font weights | GDI+ has two; the value is stored for a future renderer §2 |
 | Two Persian years differ from ICU by a day | published rule vs ICU self-contradiction — §4a |
 | No auto dark/light theme follow | design decision §11 |
@@ -92,8 +116,11 @@ in `DEVELOPMENT_LOG.md`.
 ## Next steps, in priority order
 
 1. **Run the manual checklist** in `TEST_REPORT.md` §6 on a Windows 11 machine
-   with two displays. The first item is now the start-up itself, which is what
-   v1.0.0 failed.
+   with two displays — items 31–37 are the v1.0.2 behaviour (settings window at
+   several DPI scales, dragging between monitors, unplug/replug, fixed background,
+   shadows, PotPlayer).
 2. Fix anything the checklist uncovers.
 3. Record the measured memory/CPU/startup numbers in `TEST_REPORT.md` §4
-   (the section currently states they are unmeasured, on purpose).
+   (currently stated as unmeasured, on purpose).
+4. Next features, as time allows: custom preset management (save, rename,
+   delete), a second timezone line, the monitor name in the tray tooltip.

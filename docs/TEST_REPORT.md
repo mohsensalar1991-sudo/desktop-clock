@@ -9,9 +9,12 @@ Every claim in this file is tagged with how it was established:
 | **📖 read** | Read from Microsoft/platform documentation; not executed here. |
 | **⚠️ untested** | Cannot be tested in this environment. Manual step required. |
 
-The development environment for this project has **no Windows desktop**: no
-Windows machine, no display, no message loop. Anything that requires running the
-GUI is therefore ⚠️, and the checklist at the end says exactly what to do.
+The agent's development environment has **no Windows desktop**: no Windows
+machine, no display, no message loop. The CI pipeline's `windows-latest` runner
+does have one, and since v1.0.1 the UI tests create real windows there — those
+results are ✅ executed and named by run. Anything that needs two monitors, a
+video player or the user's own machine remains ⚠️, and the checklist at the end
+says exactly what to do.
 
 ---
 
@@ -21,9 +24,9 @@ GUI is therefore ⚠️, and the checklist at the end says exactly what to do.
 |---|---|
 | Framework | xUnit 2.9.2 |
 | Projects | `tests/DesktopClock.Tests` (`net10.0`, any OS) and `tests/DesktopClock.App.UiTests` (`net10.0-windows10.0.19041.0`, Windows only) |
-| Tests | **152 core + 9 UI** |
+| Tests | **166 core + 51 UI** |
 | Runners | GitHub Actions: core on `ubuntu-latest`, UI on `windows-latest`, .NET 10 SDK |
-| Result | see the run linked from `PROJECT_STATUS.md` |
+| Result (v1.0.2) | ✅ run 50269114032, commit `43461db`: **166/166 core**, **51/51 UI** |
 
 The core count includes every theory row (each `InlineData` is a test case).
 
@@ -50,9 +53,17 @@ on the Windows runner and asserts:
 | `TheHandOverMessageRegistersToARealMessageId` | The registered message is stable and in the application range |
 | `TheRunningWidgetReceivesTheHandOverMessage` | End to end: a posted message reaches the widget and raises `ShowRequested` |
 | `AnEmptyKeyIsRejectedRatherThanSilentlySharing` | A missing key cannot silently merge two installations |
+| `SettingsWindowTests.*` (5) | The settings window builds, shows and lays out every page: visible controls of non-zero size inside the page, the first card in the visible part, navigation by click, resize, reopening on another page; the test fails with the logged text if the window logs an error |
+| `MonitorServiceTests.*` (12) | Nearest display for a point in no display, negative coordinates, device name first then saved position, the remembered display kept while unplugged, clamping into the work area, an empty list rejected |
+| `ClockRendererTests.*` (10) | Fixed background size across time, days, numeral systems, 12/24-hour time and DPI; card shadow frame; shadow opacity; clock alignment; widest-digit coverage — against real GDI+ text measurement |
+| `TopmostTests.*` (4) | Topmost bit set and cleared from the styles; a window in front of the clock detected in the Z-order; re-asserting the topmost band above a player; an ordinary window behind the clock not counted |
 
 These need an interactive window station, so they cannot run in a headless service
-session; on a runner without one they fail rather than pass silently.
+session; on a runner without one they fail rather than pass silently. The four
+topmost style assertions run behind a control experiment (a plain
+`Form { TopMost = true }`): a session whose runner does not report or honour the
+topmost band skips them rather than claiming a false pass. The CI runner did
+report and honour it, and all of them ran and passed.
 
 ### Defects the tests and CI found (all fixed)
 
@@ -100,6 +111,40 @@ session; on a runner without one they fail rather than pass silently.
 14. **Version properties did not exist** — `Directory.Build.props` had no
     `<Version>` element, so `tools/Set-Version.ps1` rewrote nothing and the EXE
     carried a default. Found while bumping to 1.0.1.
+
+**Found while fixing v1.0.2** (the user's report and the runs it took to fix):
+
+15. **The settings window opened blank.** Two independent causes: the v1.0.1
+    layout (nested `AutoSize` + `Dock = Top` panels inside `AutoScroll`
+    containers, and a top-down `FlowLayoutPanel` measured with width 0) left the
+    page zero high; and the first rewrite of `CardPanel` set `Padding` before
+    assigning `Body`, so `OnLayout` → `Fit()` threw `NullReferenceException`.
+    The second was caught by the new log assertion in the Windows UI tests, which
+    printed the logged exception in its failure message (`CardPanel.Fit()`,
+    Theme.cs). Both fixed; the tests lock the layout down page by page.
+16. **The clock jumped back to the primary display.** The remembered display
+    name was never updated by a drag, and a pointer in no display resolved to
+    the primary. `DEVELOPMENT_LOG.md` has the details.
+17. **Always-on-top was ignored from a background process.** Probed on the
+    Windows runner: `SetWindowPos(HWND_TOPMOST, …)` returned **true** and did
+    nothing (the style kept lacking `WS_EX_TOPMOST`, with and without
+    `SWP_NOACTIVATE`) until the process was the foreground process — the
+    foreground lock, exactly the situation while a fullscreen player has the
+    foreground. Fixed by attaching to the foreground thread for the call
+    (`AttachThreadInput`, probed: bit set, foreground unchanged) and by not
+    re-asserting when nothing is in front. This is also the root cause of the
+    user's "behind video playback" report, not only a test artefact.
+18. **A WinForms style refresh could drop the topmost bit** — `CreateParams`
+    now reports `WS_EX_TOPMOST` while the clock should be on top.
+19. **The new renderer and topmost tests made wrong assumptions** — a fixed
+    card is constant over time for one configuration (not across date
+    formats), and `GetWindowLongPtr` does not report the topmost bit in every
+    session. Both corrected from the runner's measurements; the style
+    assertions sit behind a control experiment.
+20. **Build details** caught by CI while fixing v1.0.2: an unqualified
+    `Formatting.NumeralSystem` in the App project, WFO1000 on `StackPanel.Gap`
+    and `DesignWidth`, the xUnit analyzer's `Assert.Single` preference, and a
+    CA1822 on the new static row helpers.
 
 ---
 
@@ -199,17 +244,19 @@ nothing between events.
 
 | | |
 |---|---|
-| Published EXE, x64, single file, self-contained, compressed | **55,659,192 bytes** (about 53 MB) |
-| File version written into the EXE | 1.0.1.0 |
-| Release build | 0 errors, 4 warnings (COSMETIC — see below) |
-| Core unit test suite | 152 tests, 152 passed (Linux runner) |
-| Windows UI test suite | 20 tests, 20 passed (a real HWND, real styles, mutex, hand-over) |
+| Published EXE, x64, single file, self-contained, compressed | **55,670,813 bytes** (about 53 MB) |
+| File version written into the EXE | **1.0.2.0** |
+| Release build | 0 errors; 8 warnings, all cosmetic (see below) |
+| Core unit test suite | **166 tests, 166 passed** (Linux runner) — includes the schema 1 → 2 migration, the extreme `ClockSamples`, shadow and alignment validation |
+| Windows UI test suite | **51 tests, 51 passed** (a real Windows desktop) — the settings window and every page, monitor resolution, the fixed card and shadows with real GDI+ measurement, and the topmost band over a covering window / player |
+| Last verified run | run 50269114032, commit `43461db` (both jobs green) |
 | Build host | GitHub Actions `windows-latest` / `ubuntu-latest`, .NET SDK 10 |
 
 The build warnings are style-level only: CA1716 (`ILog.Error` name), CA1822
 (`SettingsStore.Import`, `AppEnvironment.OpenInExplorer` could be static), CA1859
-(`HandOverToRunningInstance` takes `ILog` where `FileLog` would do). None affects
-behaviour, and none is in the core calendar logic.
+(`HandOverToRunningInstance` takes `ILog` where `FileLog` would do), CA1861 (a
+constant array argument in the new settings test). None affects behaviour, and
+none is in the core calendar logic.
 
 ⚠️ **still unmeasured — needs the target machine**: idle RSS, idle CPU and
 start-up latency require running the EXE on a Windows desktop. The manual
@@ -218,10 +265,12 @@ here that was not measured.
 
 ---
 
-## 5. Windows-runtime behaviour — read, not executed
+## 5. Windows-runtime behaviour — read, and what the Windows runner executed
 
 These are 📖 **read** from Microsoft documentation / the Win32 contract, and are
-implemented accordingly. They are **not** claimed as tested:
+implemented accordingly. They were **not** claimed as tested in v1.0.1. Since
+v1.0.2 the Windows runner of the CI (a real desktop session) executed the
+behaviours in the second table; the rest remain read only:
 
 | Behaviour | Mechanism | Confidence |
 |---|---|---|
@@ -229,7 +278,7 @@ Layered window per-pixel alpha | `UpdateLayeredWindow` + `BLENDFUNCTION(AC_SRC_A
 Click-through | `WS_EX_TRANSPARENT \| WS_EX_LAYERED` | High — standard technique
 No taskbar button / no Alt+Tab | `WS_EX_TOOLWINDOW`, no `WS_EX_APPWINDOW` | High
 No focus stealing | `WS_EX_NOACTIVATE`, `SWP_NOACTIVATE` | High
-Topmost band re-assertion | `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)` | High
+Topmost band | `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)`, subject to the foreground lock — probed: ignored from a non-foreground process until the thread attaches to the foreground thread (`AttachThreadInput`) | ✅ probed and executed on the runner
 Per-monitor DPI | `ApplicationHighDpiMode` + `SetHighDpiMode` + `GetDpiForMonitor` | High
 Monitor identity | `MONITORINFOEX.szDevice` | High
 Global hotkeys | `RegisterHotKey` / `WM_HOTKEY` | High
@@ -237,6 +286,28 @@ Startup registration | `HKCU\…\Run` | High
 Rounded frame / dark title bar | `DwmSetWindowAttribute` | High (cosmetic only; ignored on old builds)
 Borderless fullscreen + topmost | ordinary window stacking | High
 Exclusive fullscreen | **impossible by OS design** | documented limitation
+
+### ✅ Executed on the Windows runner (v1.0.2, run 50269114032)
+
+| Behaviour | What the test did |
+|---|---|
+| Settings window layout | Built and showed every page; every visible control has a non-zero size inside the page; the first card is inside the visible part |
+| Fixed background | Measured with real GDI+ text: the same card size for 8 days, Persian digits with 12-hour time, and 4 DPI scales; every time of hour 1–23 fits the fixed card |
+| Card shadow | 70% shadow grows the window by twice the spread and insets the card; the signature changes |
+| Topmost band | `WS_EX_TOPMOST` set after start while another process owns the foreground; off clears, on restores |
+| Topmost detection | A shown overlapping form is detected in the Z-order; `RaiseTopmost` puts the clock above it; a hidden form is ignored; an ordinary form behind the topmost clock is not counted |
+| Monitor resolution | Synthetic monitor sets, including negative coordinates and a display above the primary |
+| Widget styles | `WS_EX_TOOLWINDOW`, `WS_EX_LAYERED`, `WS_EX_NOACTIVATE`; click-through toggling (from v1.0.1) |
+
+The probe behind the topmost fix (also executed on the runner): a
+`SetWindowPos(HWND_TOPMOST)` returned true and left the style without
+`WS_EX_TOPMOST` while another process owned the foreground; `SetForegroundWindow`
+on the widget and `SetWindowPos` without `SWP_NOACTIVATE` set the bit but moved
+the foreground; `AttachThreadInput` to the foreground thread then set the bit with
+the foreground unchanged.
+
+What the Windows runner can still not execute (a VM with one screen, no video
+player and no user) is in the manual checklist below.
 
 ---
 
@@ -325,6 +396,30 @@ most likely to surface a real problem.
     flat (no steady climb), and Task Manager shows 0% CPU between ticks.
 30. Exit from the tray menu. Pass: the process ends, the tray icon disappears, and
     `desktopclock-*.log` ends with "Desktop Clock exited cleanly."
+
+**v1.0.2 checks (the four reported defects)**
+
+31. Open Settings at 100%, 125%, 150% and 200% scaling. ★ Pass: every page shows
+    its controls, nothing is clipped, and long pages scroll; nothing is blank
+    (the v1.0.1 failure). The log has no error.
+32. Drag the clock toward the second monitor and release. ★ Pass: it stays where
+    you dropped it; the display and position survive a restart; dropping it in the
+    gap between displays goes to the nearest one, not the primary.
+33. With the clock on the second monitor, unplug it; replug it. ★ Pass: the clock
+    sits at the default corner of the remaining display and returns to the second
+    display with its remembered position when replugged.
+34. Leave the fixed background on across a minute and an hour change. ★
+    Pass: the card's width and height do not change and the text stays centred.
+    Turn *Fixed background size* off: the card follows the text again.
+35. Change the clock alignment, the text shadow and the card shadow. ★ Pass: each
+    takes effect immediately; a card shadow appears around the card without moving
+    the text; Cancel puts the previous look back.
+36. Play a fullscreen video in PotPlayer on the clock's monitor with *Stay on
+    Top: Never* or *While playing in fullscreen mode*. ★ Pass: the clock stays
+    visible. With *Always* PotPlayer can still cover it — documented; use
+    auto-hide if you need the clock hidden there.
+37. Give the Persian and the Gregorian date different fonts, sizes and weights.
+    ★ Pass: each line keeps its own look, and a saved preset carries both.
 
 **Resource measurement (items 8–9 of section 4)**
 

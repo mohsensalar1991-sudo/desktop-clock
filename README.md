@@ -5,12 +5,14 @@ sidebar gadget but designed for a modern second monitor: time, the Persian
 (Solar Hijri) date and the Gregorian date, on a card you can make fully
 transparent, semi-transparent or solid.
 
-**Download:** [DesktopClock.exe (v1.0.1)](https://github.com/mohsensalar1991-sudo/desktop-clock/releases/download/v1.0.1/DesktopClock.exe)
+**Download:** [DesktopClock.exe (v1.0.2)](https://github.com/mohsensalar1991-sudo/desktop-clock/releases/download/v1.0.2/DesktopClock.exe)
 — one self-contained x64 file, no .NET install, no administrator rights.
 First run shows a SmartScreen prompt (unsigned): **More info → Run anyway**.
 
-> **Use 1.0.1 or later.** The 1.0.0 build crashed on start-up on every machine
-> (`Win32Exception: Window class name is not valid`); 1.0.1 fixes it. See
+> **Use 1.0.2 or later.** 1.0.0 crashed on start-up on every machine
+> (`Win32Exception: Window class name is not valid`); 1.0.1 fixed that but opened
+> its settings window blank; 1.0.2 fixes the settings window, the clock jumping
+> back to the primary display and always-on-top over fullscreen video. See
 > [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md).
 
 Built for one job — staying visible and readable on a secondary display while a
@@ -53,10 +55,13 @@ Requires the .NET 10 SDK. Nothing else.
 
 ## Using it
 
-- **Drag** the clock to move it. The position is saved automatically.
+- **Drag** the clock to move it. The position is saved automatically, and the
+  display it is on is remembered with it.
 - **Double-click** it, or use the **tray icon**, to open settings.
 - **Right-click** it for quick toggles (lock, always on top, click-through, hide).
 - **Ctrl+Alt+H** shows/hides the clock (configurable).
+- The card keeps a fixed size by default (sized from the widest text the settings
+  can show); turn *Fixed background size* off to make it follow the text.
 - Closing the settings window with the X keeps the last applied settings; **Cancel**
   reverts the live preview.
 

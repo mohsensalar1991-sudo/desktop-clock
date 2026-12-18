@@ -33,5 +33,17 @@ $content = $content -replace '<InformationalVersion>[^<]*</InformationalVersion>
 
 Set-Content $props $content -NoNewline -Encoding utf8
 
+# The manifests carry an assembly identity of their own; it is documentation
+# only (the EXE's version comes from the properties above), but it should not
+# drift behind the release.
+foreach ($relative in @('src/DesktopClock.App/app.manifest', 'tests/DesktopClock.App.UiTests/app.manifest')) {
+    $manifest = Join-Path $root $relative
+    if (Test-Path $manifest) {
+        $text = Get-Content $manifest -Raw
+        $text = $text -replace '(<assemblyIdentity version=")[^"]*(")', "`${1}$Version.0`${2}"
+        Set-Content $manifest $text -NoNewline -Encoding utf8
+    }
+}
+
 Write-Host "Version set to $Version" -ForegroundColor Green
 Write-Host 'Remember to rebuild and republish before distributing.'
