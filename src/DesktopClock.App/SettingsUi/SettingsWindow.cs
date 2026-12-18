@@ -42,18 +42,14 @@ namespace DesktopClock.App.SettingsUi;
 /// </remarks>
 public sealed class SettingsWindow : Form
 {
-    // Layout numbers are in 96-DPI pixels; Px() scales them to the display.
-    private const int PageWidth = 620;
+    // Design numbers are in 96-DPI pixels; Px() scales them to the display.
+    private const int PageWidth = SettingsWindowMetrics.PageWidth;
     private const int PagePadding = 24;
     private const int PageGap = 14;
-    private const int NavWidth = 208;
-    private const int NavButtonWidth = 186;
-    private const int NavButtonHeight = 38;
-    private const int FooterHeight = 54;
-    private const int WindowWidth = 980;
-    private const int WindowHeight = 700;
-    private const int MinimumWindowWidth = 900;
-    private const int MinimumWindowHeight = 560;
+    private const int NavWidth = SettingsWindowMetrics.NavWidth;
+    private const int NavButtonWidth = SettingsWindowMetrics.NavButtonWidth;
+    private const int NavButtonHeight = SettingsWindowMetrics.NavButtonHeight;
+    private const int FooterHeight = SettingsWindowMetrics.FooterHeight;
     private const int RowGap = 12;
 
     private const string GeneralPage = "General";
@@ -94,6 +90,8 @@ public sealed class SettingsWindow : Form
 
     private readonly List<NavButton> _navButtons = [];
     private readonly List<Button> _footerButtons = [];
+    private readonly UiStateStore _uiState;
+    private UiState _ui;
 
     private float _scale = 1f;
     private int _dpi;
@@ -125,6 +123,8 @@ public sealed class SettingsWindow : Form
         _environment = environment;
         _store = store;
         _log = log ?? NullLog.Instance;
+        _uiState = new UiStateStore(environment.DataDirectory);
+        _ui = _uiState.Load();
 
         _dpi = ReadDpi();
         _scale = DpiScale(_dpi);
@@ -216,8 +216,16 @@ public sealed class SettingsWindow : Form
 
     private void ApplyWindowMetrics()
     {
-        MinimumSize = new Size(Px(MinimumWindowWidth), Px(MinimumWindowHeight));
-        ClientSize = new Size(Px(WindowWidth), Px(WindowHeight));
+        // Before the handle exists the window frame cannot be measured, so the
+        // window is created at the design size; the real minimum and the initial
+        // size follow in OnHandleCreated, once the frame and the display are
+        // known.
+        MinimumSize = new Size(
+            SettingsWindowMetrics.MinimumClientWidth(_dpi),
+            SettingsWindowMetrics.RequiredClientHeight(_dpi, Pages.Length));
+        ClientSize = new Size(
+            SettingsWindowMetrics.Px(SettingsWindowMetrics.DesiredWidth, _dpi),
+            SettingsWindowMetrics.Px(SettingsWindowMetrics.DesiredHeight, _dpi));
     }
 
     /// <summary>Re-lays the whole window out for the DPI it was created or moved to.</summary>
@@ -230,6 +238,8 @@ public sealed class SettingsWindow : Form
         ApplyWindowMetrics();
         BuildWindow();
         ResumeLayout(performLayout: true);
+
+        FitWindowToWorkArea();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -242,7 +252,10 @@ public sealed class SettingsWindow : Form
         if (dpi != _dpi)
         {
             ApplyDpi(dpi);
+            return;
         }
+
+        FitWindowToWorkArea();
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -253,6 +266,125 @@ public sealed class SettingsWindow : Form
         {
             ApplyDpi(e.DeviceDpiNew);
         }
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+
+        if (!Visible)
+        {
+            SaveWindowSize();
+            return;
+        }
+
+        // The constructor's layout ran before the children were really visible;
+        // finish it now that the window is shown, and keep the window inside
+        // the work area of the display it opened on.
+        FitWindowToWorkArea(clampLocation: true);
+        Relayout();
+    }
+
+    protected override void OnResizeEnd(EventArgs e)
+    {
+        base.OnResizeEnd(e);
+
+        // The user has finished resizing or moving the window: remember the
+        // size they chose.
+        SaveWindowSize();
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        SaveWindowSize();
+        base.OnFormClosing(e);
+    }
+
+    private Size WindowFrame()
+    {
+        if (!IsHandleCreated)
+        {
+            return Size.Empty;
+        }
+
+        return new Size(
+            Math.Max(0, Width - ClientSize.Width),
+            Math.Max(0, Height - ClientSize.Height));
+    }
+
+    /// <summary>
+    /// Sizes the window to the saved size — or the design size — clamped to the
+    /// work area of the display it is on, and keeps the window inside that work
+    /// area, so no navigation button, footer button or window frame is ever
+    /// off-screen.
+    /// </summary>
+    private void FitWindowToWorkArea(bool clampLocation = false)
+    {
+        if (!IsHandleCreated || IsDisposed || WindowState != FormWindowState.Normal)
+        {
+            return;
+        }
+
+        Size frame = WindowFrame();
+        var monitors = MonitorService.GetMonitors();
+        var monitor = MonitorService.GetMonitorAt(monitors, Left + (Width / 2), Top + (Height / 2));
+        Rectangle work = monitor.WorkArea;
+
+        Size requested = _ui.WindowWidth is int width && _ui.WindowHeight is int height
+            ? new Size(Px(width), Px(height))
+            : new Size(
+                SettingsWindowMetrics.Px(SettingsWindowMetrics.DesiredWidth, _dpi),
+                SettingsWindowMetrics.Px(SettingsWindowMetrics.DesiredHeight, _dpi));
+
+        MinimumSize = SettingsWindowMetrics.MinimumWindowSize(_dpi, work.Size, frame, Pages.Length);
+
+        Size client = SettingsWindowMetrics.FitClientSize(_dpi, requested, work.Size, frame, Pages.Length);
+        if (ClientSize != client)
+        {
+            ClientSize = client;
+        }
+
+        if (clampLocation || Visible)
+        {
+            int x = Math.Clamp(Left, work.Left, Math.Max(work.Left, work.Right - Width));
+            int y = Math.Clamp(Top, work.Top, Math.Max(work.Top, work.Bottom - Height));
+            if (x != Left || y != Top)
+            {
+                Location = new Point(x, y);
+            }
+        }
+    }
+
+    private void Relayout()
+    {
+        if (_page is not null && !_page.IsDisposed)
+        {
+            FitCards(_page);
+            LayoutPage();
+        }
+
+        LayoutFooter();
+        LayoutNav();
+    }
+
+    /// <summary>Remembers the size the window has now, in 96-DPI units.</summary>
+    private void SaveWindowSize()
+    {
+        if (!IsHandleCreated || IsDisposed || WindowState != FormWindowState.Normal || ClientSize.Width <= 0 || ClientSize.Height <= 0)
+        {
+            return;
+        }
+
+        int width = (int)Math.Round(ClientSize.Width * 96.0 / _dpi);
+        int height = (int)Math.Round(ClientSize.Height * 96.0 / _dpi);
+        if (_ui.WindowWidth == width && _ui.WindowHeight == height)
+        {
+            return;
+        }
+
+        _ui.WindowWidth = width;
+        _ui.WindowHeight = height;
+        _ = _uiState.Save(_ui);
     }
 
     // ------------------------------------------------------------------ shell
@@ -306,6 +438,10 @@ public sealed class SettingsWindow : Form
             BackColor = Theme.Card,
             Margin = new Padding(0),
             Padding = Pad(10, 12, 10, 10),
+
+            // A scrollbar only appears when the display is too short even for
+            // the minimum button height; otherwise every button fits outright.
+            AutoScroll = true,
         };
 
         _navStack = new StackPanel
@@ -434,7 +570,9 @@ public sealed class SettingsWindow : Form
         int padding = Px(16);
         int gap = Px(8);
         int height = _footer.ClientSize.Height > 0 ? _footer.ClientSize.Height : Px(FooterHeight);
-        int right = (_footer.ClientSize.Width > 0 ? _footer.ClientSize.Width : Px(WindowWidth)) - padding;
+        int right = (_footer.ClientSize.Width > 0
+            ? _footer.ClientSize.Width
+            : ClientSize.Width > 0 ? ClientSize.Width : Px(SettingsWindowMetrics.DesiredWidth)) - padding;
 
         for (int index = _footerButtons.Count - 1; index >= 0; index--)
         {
@@ -484,6 +622,26 @@ public sealed class SettingsWindow : Form
         }
 
         int hostWidth = _navHost.ClientSize.Width > 0 ? _navHost.ClientSize.Width : Px(NavWidth);
+
+        // The height the navigation column has for its buttons: the host's
+        // client height less its padding, falling back to the design height
+        // before the first layout.
+        int hostHeight = _navHost.ClientSize.Height > 0
+            ? _navHost.ClientSize.Height
+            : Px(SettingsWindowMetrics.DesiredHeight) - Px(FooterHeight);
+        int columnHeight = Math.Max(1, hostHeight - _navHost.Padding.Vertical);
+
+        // Every button is sized so that all of them are visible at once; only a
+        // display too short even for the minimum height scrolls the column.
+        int buttonHeight = SettingsWindowMetrics.NavButtonHeightFor(columnHeight, _dpi, _navButtons.Count);
+        foreach (NavButton button in _navButtons)
+        {
+            if (button.Height != buttonHeight)
+            {
+                button.Height = buttonHeight;
+            }
+        }
+
         _navStack.Location = new Point(_navHost.Padding.Left, _navHost.Padding.Top);
         _navStack.Width = Math.Max(Px(120), hostWidth - _navHost.Padding.Horizontal);
         _navStack.Height = _navStack.ContentHeight;

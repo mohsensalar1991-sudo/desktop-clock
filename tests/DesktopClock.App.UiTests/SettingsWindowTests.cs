@@ -222,7 +222,196 @@ public sealed class SettingsWindowTests
         });
     }
 
+    /// <summary>
+    /// Every navigation button is visible, has a usable size, sits inside the
+    /// window and none overlaps another — the regression for v1.0.2, where the
+    /// buttons were all left stacked at the origin until a manual resize.
+    /// </summary>
+    [Fact]
+    public void EveryNavigationButtonIsVisibleAndSeparateWhenTheWindowOpens()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+            AssertNoErrors(session);
+
+            AssertNavigationButtonsLayOut(session.Window);
+        });
+    }
+
+    [Fact]
+    public void TheWindowFitsInsideTheWorkAreaWhenItOpens()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+            AssertNoErrors(session);
+
+            Rectangle bounds = session.Window.Bounds;
+            Rectangle work = Screen.FromControl(session.Window).WorkingArea;
+
+            Assert.True(work.Contains(bounds), $"The window {bounds} is not inside the work area {work}.");
+        });
+    }
+
+    [Fact]
+    public void EveryNavigationButtonStaysVisibleAtTheMinimumSize()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+
+            session.Window.Size = session.Window.MinimumSize;
+            Pump();
+            AssertNavigationButtonsLayOut(session.Window);
+
+            // WinForms keeps the form at least at MinimumSize, so this asks for
+            // the smallest size the window can have.
+            session.Window.ClientSize = new Size(300, 200);
+            Pump();
+            AssertNavigationButtonsLayOut(session.Window);
+        });
+    }
+
+    [Fact]
+    public void ReopeningTheWindowKeepsEveryNavigationButtonLaidOut()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+
+            session.Window.Hide();
+            Pump();
+            session.Window.ShowPage();
+            Pump();
+
+            AssertNavigationButtonsLayOut(session.Window);
+        });
+    }
+
+    /// <summary>
+    /// The size the user chooses is kept: resizing, ending the resize and
+    /// opening the window again gives the same client size.
+    /// </summary>
+    [Fact]
+    public void TheSizeTheUserChoosesIsSavedAndRestored()
+    {
+        RunOnSta(() =>
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "DesktopClockUiTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                Size target;
+                using (var first = new SettingsSession(folder))
+                {
+                    first.Window.ShowPage();
+                    Pump();
+
+                    Rectangle work = Screen.FromControl(first.Window).WorkingArea;
+                    Size frame = new(
+                        first.Window.Width - first.Window.ClientSize.Width,
+                        first.Window.Height - first.Window.ClientSize.Height);
+                    int width = first.Window.ClientSize.Width - 60;
+                    int height = Math.Min(first.Window.ClientSize.Height, work.Height - frame.Height) - 40;
+                    target = new Size(Math.Max(SettingsWindowMetrics.MinimumClientWidth(96) + 40, width), Math.Max(300, height));
+
+                    first.Window.ClientSize = target;
+                    Pump();
+
+                    // WM_EXITSIZEMOVE is what WinForms raises ResizeEnd from: the
+                    // end of a user resize.
+                    _ = SendMessage(first.Window.Handle, WM_EXITSIZEMOVE, IntPtr.Zero, IntPtr.Zero);
+                    Pump();
+
+                    Assert.True(
+                        File.Exists(Path.Combine(folder, UiStateStore.FileName)),
+                        "Ending a resize did not save the window size.");
+                }
+
+                using var second = new SettingsSession(folder);
+                second.Window.ShowPage();
+                Pump();
+
+                Assert.True(
+                    Math.Abs(second.Window.ClientSize.Width - target.Width) <= 2,
+                    $"The saved width {target.Width} came back as {second.Window.ClientSize.Width}.");
+                Assert.True(
+                    Math.Abs(second.Window.ClientSize.Height - target.Height) <= 2,
+                    $"The saved height {target.Height} came back as {second.Window.ClientSize.Height}.");
+
+                AssertNavigationButtonsLayOut(second.Window);
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        });
+    }
+
     // ------------------------------------------------------------- helpers
+
+    private const int WM_EXITSIZEMOVE = 0x0232;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>
+    /// Every navigation button is visible, has a usable size, sits inside the
+    /// window, and none overlaps another.
+    /// </summary>
+    private static void AssertNavigationButtonsLayOut(Form window)
+    {
+        var buttons = new List<Button>();
+
+        foreach (string title in SettingsWindow.PageTitles)
+        {
+            Button? nav = FindButton(window, title);
+            Assert.True(nav is not null, $"There is no navigation button for \"{title}\".");
+            Assert.True(nav!.Visible, $"The \"{title}\" navigation button is hidden.");
+            Assert.True(nav.Height >= 20, $"The \"{title}\" navigation button is only {nav.Height}px tall.");
+            Assert.True(nav.Width > 0, $"The \"{title}\" navigation button has no width.");
+            buttons.Add(nav);
+        }
+
+        buttons.Sort((left, right) => left.Top.CompareTo(right.Top));
+
+        for (int index = 0; index < buttons.Count; index++)
+        {
+            Button button = buttons[index];
+            Rectangle inWindow = window.RectangleToClient(button.RectangleToScreen(button.ClientRectangle));
+
+            Assert.True(
+                inWindow.Left >= 0 && inWindow.Right <= window.ClientSize.Width,
+                $"The \"{button.Text}\" navigation button is outside the window horizontally: {inWindow} in {window.ClientSize}.");
+            Assert.True(
+                inWindow.Top >= 0 && inWindow.Bottom <= window.ClientSize.Height,
+                $"The \"{button.Text}\" navigation button is outside the window vertically: {inWindow} in {window.ClientSize}.");
+
+            if (index > 0)
+            {
+                Button previous = buttons[index - 1];
+                Assert.True(
+                    button.Top >= previous.Bottom,
+                    $"The \"{button.Text}\" navigation button overlaps \"{previous.Text}\": {previous.Bounds} / {button.Bounds}.");
+            }
+        }
+    }
 
     private static void AssertNoErrors(SettingsSession session)
     {
@@ -357,15 +546,17 @@ internal sealed class RecordingLog : ILog
     }
 }
 
-/// <summary>Creates and disposes one settings window with a throwaway data folder.</summary>
+/// <summary>Creates and disposes one settings window; a fresh data folder unless one is given.</summary>
 internal sealed class SettingsSession : IDisposable
 {
     private readonly string _folder;
+    private readonly bool _deleteFolder;
     private readonly ClockRenderer _renderer;
 
-    public SettingsSession()
+    public SettingsSession(string? folder = null)
     {
-        _folder = Path.Combine(Path.GetTempPath(), "DesktopClockUiTests", Guid.NewGuid().ToString("N"));
+        _deleteFolder = folder is null;
+        _folder = folder ?? Path.Combine(Path.GetTempPath(), "DesktopClockUiTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_folder);
 
         var environment = new TestEnvironment(_folder);
@@ -394,12 +585,15 @@ internal sealed class SettingsSession : IDisposable
         {
             _renderer.Dispose();
 
-            try
+            if (_deleteFolder)
             {
-                Directory.Delete(_folder, recursive: true);
-            }
-            catch (IOException)
-            {
+                try
+                {
+                    Directory.Delete(_folder, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
             }
         }
     }

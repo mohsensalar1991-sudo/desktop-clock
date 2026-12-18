@@ -75,6 +75,12 @@ internal static class Theme
 /// </para>
 /// <para>
 /// A child with a height of 0 is hidden for layout purposes and takes no space.
+/// Only the child's own height is consulted: WinForms' <c>Control.Visible</c>
+/// walks the parent chain, so it is false for every child while the window has
+/// not been shown yet — a layout that depended on it skipped every child when
+/// it ran in the constructor, which is why v1.0.2's navigation buttons were
+/// all left stacked at the origin until the window was resized. The layout of
+/// this window therefore works at any time, shown or not.
 /// </para>
 /// </remarks>
 internal sealed class StackPanel : Panel
@@ -108,7 +114,7 @@ internal sealed class StackPanel : Panel
 
             foreach (Control child in Controls)
             {
-                if (!child.Visible || child.Height <= 0)
+                if (child.Height <= 0)
                 {
                     continue;
                 }
@@ -121,7 +127,7 @@ internal sealed class StackPanel : Panel
         }
     }
 
-    /// <summary>Positions every visible child; safe to call at any time.</summary>
+    /// <summary>Positions every child that has a height; safe to call at any time.</summary>
     public void ArrangeChildren()
     {
         int width = ContentWidth;
@@ -129,7 +135,7 @@ internal sealed class StackPanel : Panel
 
         foreach (Control child in Controls)
         {
-            if (!child.Visible || child.Height <= 0)
+            if (child.Height <= 0)
             {
                 continue;
             }
