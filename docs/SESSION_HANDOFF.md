@@ -17,6 +17,20 @@ The v1.0.2 release commit is `43461db` (the `v1.0.2` tag), kept by
 `backup/v1.0.2-stable`; the branch starts from `3a7fbfb` (`main`: v1.0.2 plus
 three docs/manifest-only commits).
 
+**Progress on the branch.** Stage 0 (baseline and the checkpoint system,
+`453af19`) and stage 1 (the settings window opens with every navigation button
+laid out and inside the work area; the chosen size is saved in
+`settings.ui.json` and restored, `d696cd3`) are done and tagged —
+`checkpoint/v1.0.3-stage-0-baseline`, `checkpoint/v1.0.3-stage-1-settings-layout`
+(run 50301220033: 166 core, 71 Windows UI tests). **Next: stage 2.**
+`Core/Localization/Language.cs` and `Strings.cs` (the English and Persian
+tables) are already committed at `d696cd3` but not wired or tested: write the
+`Strings` tests, route every visible string in the settings window, the tray
+and the clock's menu through `Strings.Get`, and freeze with
+`checkpoint/v1.0.3-stage-2-localization-core`. Stage 3 then adds the language
+selector, its persistence in `UiStateStore` (`"language": "en"/"fa"`) and the
+RTL/LTR layout.
+
 **Shipped: v1.0.2** (v1.0.1 opened blank settings; v1.0.0 crashed on start-up
 — both kept for the record).
 
@@ -74,6 +88,17 @@ three docs/manifest-only commits).
   `Padding` is set, because setting `Padding` runs `OnLayout` → `Fit()`), and the
   page calls `Fit()` on every card after its rows are added. All sizes are in
   96-DPI units scaled by `DeviceDpi / 96`.
+- **`StackPanel` must not consult `Control.Visible`.** WinForms' `Visible`
+  walks the parent chain and is false for every child while the form has not
+  been shown yet; a layout that checked it skipped every child in the
+  constructor, which left v1.0.2's navigation buttons stacked at (0, 0) until
+  the user resized the window. A child is collapsed for layout by `Height <= 0`
+  only.
+- **The settings window's size lives in `settings.ui.json`** (`UiStateStore`),
+  not in the clock's `settings.json`: the clock's configuration schema stays
+  untouched. Sizes are stored in 96-DPI units and fitted to the work area on
+  every open (`SettingsWindowMetrics`); do not replace that with a fixed
+  oversized window.
 - **`WM_HOTKEY` does not arrive at the form's `WndProc`.** `RegisterHotKey` posts
   to the thread queue; `HotkeyMessageFilter` is what routes it. Do not move that
   handling back into `WndProc`.
@@ -113,6 +138,9 @@ three docs/manifest-only commits).
 | Monitor identity or placement | `App/Native/MonitorService.cs`, `Widget/WidgetForm.cs` |
 | Single instance, hand-over | `Core/Settings/InstanceIdentity.cs`, `App/Services/SingleInstanceGuard.cs`, `InstanceChannel.cs` |
 | A settings page or its layout | `App/SettingsUi/SettingsWindow.cs`, `SettingsUi/Theme.cs` |
+| The settings window's size arithmetic | `App/SettingsUi/SettingsWindowMetrics.cs` |
+| The settings window's own state | `App/SettingsUi/UiStateStore.cs` (`settings.ui.json`) |
+| Interface text (English/Persian) | `Core/Localization/Strings.cs`, `Language.cs` |
 | Settings model / defaults | `Core/Settings/AppSettings.cs`, `DefaultSettings.cs` |
 | Validation rules | `Core/Settings/SettingsValidator.cs` |
 | Tray behaviour | `App/Services/TrayIcon.cs` |

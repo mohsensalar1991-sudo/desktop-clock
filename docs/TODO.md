@@ -4,10 +4,11 @@
 
 - [x] Stage 0 — baseline inspection and the recovery system (checkpoint tags,
       `backup/v1.0.2-stable`, `docs/GIT_CHECKPOINTS.md`)
-- [ ] Stage 1 — Settings initial size and layout: all navigation tabs visible at
+- [x] Stage 1 — Settings initial size and layout: all navigation tabs visible at
       open; size from content clamped to the work area; scrolling preserved;
       size saved/restored; 100/125/150/200% DPI; repeated open/close; monitor
-      transitions
+      transitions. Checkpoint `checkpoint/v1.0.3-stage-1-settings-layout` at
+      `d696cd3` (run 50301220033: 166 core, 71 UI)
 - [ ] Stage 2 — Persian and English localization infrastructure, all visible
       strings localized, tested on its own
 - [ ] Stage 3 — Persian RTL and English LTR, language selector, saved

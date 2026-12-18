@@ -27,8 +27,31 @@ says exactly what to do.
 | Tests | **166 core + 51 UI** |
 | Runners | GitHub Actions: core on `ubuntu-latest`, UI on `windows-latest`, .NET 10 SDK |
 | Result (v1.0.2) | ✅ run 50273549017, commit `0b84503` (code in `6b917de`): **166/166 core**, **51/51 UI** |
+| Result (v1.0.3, stage 1) | ✅ run 50301220033, commit `d696cd3`: **166/166 core**, **71/71 UI** |
 
 The core count includes every theory row (each `InlineData` is a test case).
+
+### 1. v1.0.3 on `feature/ui-ux-v1.0.3` (in development)
+
+| | |
+|---|---|
+| Tests | **166 core + 71 UI** (20 new Windows UI tests since v1.0.2) |
+| Last verified run (stage 1) | ✅ run 50301220033, commit `d696cd3`: 166/166 core, 71/71 UI |
+
+New in stage 1 (Windows runner, ✅ executed):
+
+| Test | What it locks down |
+|---|---|
+| `SettingsWindowMetricsTests.*` (15 cases: 8 facts, a 7-row theory) | The design size on a large display; a saved size kept or clamped to a smaller work area; the opened window fits the work area at 7 DPI × work-area combinations (100–200%) and the navigation buttons fit the column; a short column shrinks the buttons; a column too short for the minimum scrolls; a tall column uses the full height; the required height 408 at 96 DPI and 612 at 144; a tiny work area never throws |
+| `SettingsWindowTests.EveryNavigationButtonIsVisibleAndSeparateWhenTheWindowOpens` | The stage 1 regression: every navigation button visible, non-overlapping and inside the window at open |
+| `SettingsWindowTests.TheWindowFitsInsideTheWorkAreaWhenItOpens` | The window's bounds are inside the display's work area |
+| `SettingsWindowTests.EveryNavigationButtonStaysVisibleAtTheMinimumSize` | At `MinimumSize` and below it, every button is inside the column's scrollable extent |
+| `SettingsWindowTests.ReopeningTheWindowKeepsEveryNavigationButtonLaidOut` | Hiding and showing again keeps the layout |
+| `SettingsWindowTests.TheSizeTheUserChoosesIsSavedAndRestored` | `WM_EXITSIZEMOVE` writes `settings.ui.json`; a new window restores the size within 2 px |
+
+Not verified on the user's own machine: a real resize with the mouse at
+100/125/150/200% scaling and a move between monitors of different DPI — the
+pure metrics cover the arithmetic and the runner has one DPI.
 
 ### 1a. The UI tests exist because of the v1.0.0 crash
 

@@ -14,12 +14,17 @@ commit SHAs, the test results and the rollback procedure.
 - Stage 0: baseline inspection and the recovery system (checkpoint tags
   created by the pipeline from `.github/checkpoint-tags`, only after the core
   tests, Windows UI tests, publish and executable check pass).
+- Stage 1: the settings window opens with every navigation button laid out and
+  the window inside the display's work area; the chosen size is saved in
+  `settings.ui.json` and restored. Checkpoint at `d696cd3`
+  (`checkpoint/v1.0.3-stage-1-settings-layout`); run 50301220033 — 166 core and
+  71 Windows UI tests passed.
 
 | Stage | State |
 |---|---|
-| 0 — baseline and recovery preparation | committed on the branch; tagged by the pipeline |
-| 1 — Settings initial size and layout | pending |
-| 2 — Persian/English localization infrastructure | pending |
+| 0 — baseline and recovery preparation | done — `453af19`, `checkpoint/v1.0.3-stage-0-baseline` |
+| 1 — Settings initial size and layout | done — `d696cd3`, `checkpoint/v1.0.3-stage-1-settings-layout` |
+| 2 — Persian/English localization infrastructure | in progress — Core `Language` and `Strings` committed (`d696cd3`), not yet wired or tested |
 | 3 — Persian RTL and English LTR | pending |
 | 4 — Control visual states | pending |
 | 5 — Standard window controls | pending |

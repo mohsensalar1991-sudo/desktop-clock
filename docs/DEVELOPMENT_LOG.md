@@ -5,6 +5,60 @@ defect and its cause.
 
 ---
 
+## 2026-12 — v1.0.3, stage 1: the navigation buttons and the window size
+
+**The user's report.** The settings window opened without all of its
+navigation buttons visible; the user had to resize the window by hand before
+the missing buttons appeared.
+
+**Cause.** `StackPanel.ContentHeight` and `ArrangeChildren` in
+`SettingsUi/Theme.cs` skipped every child with `!child.Visible`. WinForms'
+`Control.Visible` walks the parent chain, so while the form has not been shown
+yet it is false for every child. The constructor-time layout therefore skipped
+every child: `_navStack.Height = ContentHeight` became 1 and all eight
+navigation buttons were left at (0, 0), stacked on top of each other, until a
+user resize ran `_navHost.Resize` → `LayoutNav` again. The v1.0.2 UI tests had
+not caught it because they only asserted that each button had a size and was
+inside the window, not that the buttons were laid out separately.
+
+**Fix.** A child is collapsed for layout by `Height <= 0` only; `Visible` is no
+longer consulted, so the layout is right at any time, shown or not. The window
+now sizes itself explicitly: `SettingsWindowMetrics` holds the pure arithmetic
+(design size 980×700 in 96-DPI units, minimum width 208 + 380, minimum height
+from the navigation column and footer — 408 at 96 DPI for 8 pages, 612 at 144),
+`FitClientSize` clamps the requested size — the size the user last chose, or
+the design size — to the work area less the window frame, never below that
+minimum, `NavButtonHeightFor` shrinks the buttons to fit the column (38 → 26,
+below which the column scrolls). `SettingsWindow` applies it on handle
+creation, on DPI change and when shown (clamping the location into the work
+area), re-lays out the navigation, footer and page when shown, and saves the
+chosen size on `ResizeEnd` and on closing. The size lives in its own file,
+`settings.ui.json`, through `UiStateStore` — separate from the clock's
+`AppSettings`, so the clock's configuration schema is untouched and the
+window size can never change the clock's look or calendar.
+
+**Tests.** `SettingsWindowMetricsTests` (15 cases: 8 facts and a 7-row
+theory) checks the arithmetic at 100–200% DPI and seven work areas. In
+`SettingsWindowTests`: every navigation button visible, non-overlapping and
+inside the window at open, at the minimum size and after a re-show; the window
+inside the work area; the saved size restored in a new window.
+
+**Corrections within the stage (no rollback).** `00b96d5` and `602a9de` failed
+the Windows build with CS1061 — `UiStateStore`'s `Path` property shadowed
+`System.IO.Path.Combine`; fixed in `b779c4e` by qualifying `System.IO.Path`.
+`b779c4e` then built and passed 70 of 71 UI tests: the new minimum-size test
+set `ClientSize = 300×200`, below `MinimumSize`, which WinForms does not clamp
+for a programmatic assignment; `c2bcc97` asserts the buttons are inside the
+navigation column's scrollable extent instead of inside the window. `c2bcc97`
+failed one UI test because WinForms does not always raise `VerticalScroll.Visible`
+at that synthetic size; `d696cd3` drops that flag assertion — the
+user-reachable minimum case passed. The stage's checkpoint is at `d696cd3`
+(run 50301220033: 166/166 core, 71/71 UI; `checkpoint/v1.0.3-stage-1-settings-layout`).
+`d696cd3` also adds the Stage 2 localization tables, not yet wired into the
+window.
+
+---
+
 ## 2026-12 — v1.0.3, stage 0: the recovery system
 
 **The constraint.** v1.0.3 is a controlled, stage-by-stage development cycle

@@ -28,6 +28,22 @@ The stable v1.0.2 release is never modified.
 | Stage | Commit | Tag | Files changed | Tests executed | Test results | Known issues | Rollback |
 |---|---|---|---|---|---|---|---|
 | 0 — baseline and recovery preparation | `453af19` | `checkpoint/v1.0.3-stage-0-baseline` (at `453af19`); `backup/v1.0.2-stable` (at `43461db`) | `.github/workflows/build.yml`, `.github/checkpoint-tags`, `docs/GIT_CHECKPOINTS.md`, `docs/PROJECT_STATUS.md`, `docs/SESSION_HANDOFF.md`, `docs/TODO.md`, `docs/DEVELOPMENT_LOG.md` | core on Ubuntu, Windows UI on Windows (run 50281341433) | **166/166 core, 51/51 UI passed**; both tags created and pushed by the pipeline | none | `git switch -c rollback/stage-0 checkpoint/v1.0.3-stage-0-baseline` |
+| 1 — Settings initial size and layout | `d696cd3` | `checkpoint/v1.0.3-stage-1-settings-layout` (at `d696cd3`, tag object `315b7d21`) | `SettingsUi/Theme.cs`, `SettingsUi/SettingsWindowMetrics.cs` (new), `SettingsUi/UiStateStore.cs` (new), `SettingsUi/SettingsWindow.cs`, `DesktopClock.App.csproj` (`InternalsVisibleTo`), `tests/DesktopClock.App.UiTests/SettingsWindowMetricsTests.cs` (new), `tests/DesktopClock.App.UiTests/SettingsWindowTests.cs`, `.github/checkpoint-tags`. `d696cd3` also adds `Core/Localization/Language.cs` and `Strings.cs` (Stage 2, not yet wired or tested) | core on Ubuntu, Windows UI on Windows (run 50301220033) | **166/166 core, 71/71 UI passed** (20 new UI tests: 15 `SettingsWindowMetricsTests` cases — 8 facts and a 7-row theory — and 5 `SettingsWindowTests`). Tag created and pushed by the pipeline at `d696cd3` | none. Not verified on the user's own machine: the window is checked at the runner's single DPI; the 100–200% scales are covered by the pure metrics tests | `git switch -c rollback/stage-1 checkpoint/v1.0.3-stage-1-settings-layout` |
+
+## Failed attempts and corrections
+
+Each stage's own failed runs, kept because the history is append-only. No
+failed run created a checkpoint tag.
+
+| Stage | Commit | Run | What failed | Correction | Last known-good checkpoint |
+|---|---|---|---|---|---|
+| 1 | `00b96d5` | 50286060916 | Windows build: `UiStateStore.cs(39,22): error CS1061` — the `Path` property shadowed `System.IO.Path` | `b779c4e` qualifies `System.IO.Path.Combine` | stage 0 (`453af19`) |
+| 1 | `602a9de` | 50287536432 | Windows build: the same `CS1061` (the fix was not yet committed) | `b779c4e` (same as above) | stage 0 (`453af19`) |
+| 1 | `b779c4e` | 50288009063 | Built; 70/71 UI. `EveryNavigationButtonStaysVisibleAtTheMinimumSize`: setting `ClientSize = 300×200` is below `MinimumSize` (WinForms does not clamp a programmatic size), so the test's expectation that buttons sit inside the window failed | `c2bcc97` asserts the column's scrollable extent instead of the window | stage 0 (`453af19`) |
+| 1 | `c2bcc97` | 50290239751 | Built; 70/71 UI. At the synthetic below-minimum size WinForms does not always raise `VerticalScroll.Visible` | `d696cd3` drops the scrollbar-flag assertion (the user-reachable minimum case passed) | stage 0 (`453af19`) |
+
+Stage 1 was not rolled back; stable v1.0.2 was not touched. The stage 1
+checkpoint points at `d696cd3`, the commit that passed both suites.
 
 ## Rollback instructions
 
