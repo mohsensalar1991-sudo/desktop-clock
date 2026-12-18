@@ -277,44 +277,76 @@ public sealed class TopmostTests
 
     private const uint NO_ACTIVATE_MOVE_SIZE = 0x0002 | 0x0001 | 0x0010;
 
-    /// <summary>Temporary probe: reports which step keeps or drops the topmost bit.</summary>
+    /// <summary>Temporary probe: which call puts the clock in the topmost band, and does it take focus.</summary>
     [Fact]
     public void TopmostProbe()
     {
         RunOnSta(() =>
         {
             var report = new System.Text.StringBuilder();
+            IntPtr foregroundBefore = GetForegroundWindow();
 
+            // A: SetWindowPos with activation allowed (no SWP_NOACTIVATE).
             using (var first = new WidgetSession())
             {
+                first.Widget.Initialize();
                 IntPtr handle = first.Widget.Handle;
-                report.Append("created=").Append(Hex(handle)).Append("; ");
-
-                bool hidden = SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, NO_ACTIVATE_MOVE_SIZE);
-                report.Append("topmost-while-hidden(").Append(hidden).Append(")=").Append(Hex(handle)).Append("; ");
-
-                _ = ShowWindow(handle, 4 /* SW_SHOWNOACTIVATE */);
-                report.Append("after-show=").Append(Hex(handle)).Append("; ");
-
-                bool raised = SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, NO_ACTIVATE_MOVE_SIZE);
-                report.Append("topmost-after-show(").Append(raised).Append(")=").Append(Hex(handle)).Append("; ");
+                long before = Style(handle);
+                bool ok = SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, 0x0002 | 0x0001);
+                long after = Style(handle);
+                report.Append($"A before=0x{before:X} ok={ok} after=0x{after:X} fg={GetForegroundWindow() == handle}; ");
             }
 
+            // B: attach to the foreground thread, then SetWindowPos with SWP_NOACTIVATE.
             using (var second = new WidgetSession())
             {
                 second.Widget.Initialize();
-                report.Append("after-initialize=").Append(Hex(second.Widget.Handle)).Append("; ");
+                IntPtr handle = second.Widget.Handle;
+                IntPtr foreground = GetForegroundWindow();
+                uint foregroundThread = foreground != IntPtr.Zero ? GetWindowThreadProcessId(foreground, out _) : 0;
+                bool attached = foregroundThread != 0 && AttachThreadInput(GetCurrentThreadId(), foregroundThread, true);
+                long before = Style(handle);
+                bool ok = SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010);
+                long after = Style(handle);
+                if (attached)
+                {
+                    _ = AttachThreadInput(GetCurrentThreadId(), foregroundThread, false);
+                }
 
-                second.Widget.ApplySettings(DefaultSettings.Create());
-                report.Append("after-apply=").Append(Hex(second.Widget.Handle)).Append("; ");
+                report.Append($"B attached={attached} before=0x{before:X} ok={ok} after=0x{after:X} fg={GetForegroundWindow() == handle}; ");
             }
+
+            // C: SetForegroundWindow on the widget, then SetWindowPos with SWP_NOACTIVATE.
+            using (var third = new WidgetSession())
+            {
+                third.Widget.Initialize();
+                IntPtr handle = third.Widget.Handle;
+                bool foregrounded = SetForegroundWindow(handle);
+                bool isForeground = GetForegroundWindow() == handle;
+                long before = Style(handle);
+                bool ok = SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010);
+                long after = Style(handle);
+                report.Append($"C foregrounded={foregrounded} fg={isForeground} before=0x{before:X} ok={ok} after=0x{after:X}; ");
+            }
+
+            report.Append($"foregroundBefore=0x{foregroundBefore.ToInt64():X} now=0x{GetForegroundWindow().ToInt64():X}");
 
             throw new Xunit.Sdk.XunitException(report.ToString());
         });
 
-        static string Hex(IntPtr handle) =>
-            "0x" + GetWindowLongPtr(handle, GWL_EXSTYLE).ToInt64().ToString("X");
+        static long Style(IntPtr handle) => GetWindowLongPtr(handle, GWL_EXSTYLE).ToInt64();
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
 
     [Fact]
     public void TopmostIsSetAndClearedFromTheWindowStyles()
