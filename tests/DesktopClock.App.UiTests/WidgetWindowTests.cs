@@ -35,6 +35,7 @@ public sealed class WidgetWindowTests
     private const long WS_EX_LAYERED = 0x00080000;
     private const long WS_EX_NOACTIVATE = 0x08000000;
     private const long WS_EX_APPWINDOW = 0x00040000;
+    private const long WS_EX_TRANSPARENT = 0x00000020;
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
@@ -83,12 +84,12 @@ public sealed class WidgetWindowTests
         RunOnSta(() =>
         {
             using var session = new WidgetSession();
-            var className = new System.Text.StringBuilder(256);
+            var className = new char[256];
 
-            int length = GetClassName(session.Widget.Handle, className, className.Capacity);
+            int length = GetClassName(session.Widget.Handle, className, className.Length);
 
             Assert.True(length > 0, "GetClassName failed for the widget window.");
-            string actual = className.ToString();
+            string actual = new(className, 0, length);
 
             // WinForms names its class after the assembly, the control type and the
             // AppDomain: never a hand-written "DesktopClock" string.
@@ -162,10 +163,8 @@ public sealed class WidgetWindowTests
         });
     }
 
-    private const long WS_EX_TRANSPARENT = 0x00000020;
-
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
+    private static extern int GetClassName(IntPtr hWnd, char[] lpClassName, int nMaxCount);
 
     private static void RunOnSta(Action action)
     {
@@ -225,7 +224,9 @@ internal sealed class WidgetSession : IDisposable
 /// thread-wide WinForms state, which is not safe to do concurrently.
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
+#pragma warning disable CA1711 // xUnit requires the "Collection" suffix on a collection definition.
 public sealed class WinFormsCollection
+#pragma warning restore CA1711
 {
     public const string Name = "WinForms";
 }

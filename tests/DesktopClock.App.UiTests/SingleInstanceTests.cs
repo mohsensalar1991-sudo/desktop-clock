@@ -91,9 +91,10 @@ public sealed class SingleInstanceTests
         // RegisterWindowMessage returns the same id for the same name in a session.
         Assert.Equal(first, second);
 
-        // 0x0000-0x03FF and 0xC000-0xFFFF are system-reserved: a registered message
-        // must land inside the application range.
-        Assert.InRange(first, 0x0400, 0xBFFF);
+        // RegisterWindowMessage returns a value in the range 0xC000-0xFFFF, not the
+        // WM_APP..0xBFFF range: 49492 (0xC154) is what Windows actually hands back,
+        // measured on the Windows runner.
+        Assert.InRange(first, 0xC000, 0xFFFF);
     }
 
     [Fact]

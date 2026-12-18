@@ -20,12 +20,39 @@ GUI is therefore ⚠️, and the checklist at the end says exactly what to do.
 | | |
 |---|---|
 | Framework | xUnit 2.9.2 |
-| Projects | `tests/DesktopClock.Tests` (targets `net10.0`, no Windows needed) |
-| Tests | **138** |
-| Runner | GitHub Actions, `ubuntu-latest`, .NET 10 SDK |
-| Result | ✅ **executed — 138 passed, 0 failed** |
+| Projects | `tests/DesktopClock.Tests` (`net10.0`, any OS) and `tests/DesktopClock.App.UiTests` (`net10.0-windows10.0.19041.0`, Windows only) |
+| Tests | **152 core + 9 UI** |
+| Runners | GitHub Actions: core on `ubuntu-latest`, UI on `windows-latest`, .NET 10 SDK |
+| Result | see the run linked from `PROJECT_STATUS.md` |
 
-The count includes every theory row (each `InlineData` is a test case).
+The core count includes every theory row (each `InlineData` is a test case).
+
+### 1a. The UI tests exist because of the v1.0.0 crash
+
+v1.0.0 passed 138 unit tests, compiled with 0 errors and published cleanly — while
+crashing on every single start-up. The core suite has no Windows desktop and cannot
+create an HWND, and the Windows job built the EXE without ever running it. Nothing
+in the pipeline could have noticed.
+
+`tests/DesktopClock.App.UiTests` closes that gap. It creates the real widget window
+on the Windows runner and asserts:
+
+| Test | What it locks down |
+|---|---|
+| `CreatingTheWidgetWindowDoesNotThrow` | The exact v1.0.0 failure: touching `Handle` must not throw |
+| `EnsureHandleCreatesANativeWindow` | The application's own start-up path produces an HWND |
+| `TheWindowUsesTheFrameworkWindowClass` | `GetClassName` returns the WinForms class, never a hand-written string |
+| `TheWidgetKeepsItsToolWindowLayeredAndNoActivateStyles` | `WS_EX_TOOLWINDOW`, `WS_EX_LAYERED`, `WS_EX_NOACTIVATE` set; `WS_EX_APPWINDOW` clear |
+| `TheWidgetIsNotShownInTheTaskbar` | No taskbar button, no icon, no border |
+| `ClickThroughTogglesTheTransparentStyle` | Click-through still works and does not cost the other styles |
+| `FullInitialisationShowsTheClockWithoutThrowing` | The window styles, topmost band and first frame succeed together |
+| `TheFirstInstanceOwnsTheMutex` / `ASecondInstanceWithTheSameKeyIsRejected` / `ADifferentKeyGetsItsOwnInstance` / `TheMutexIsReleasedOnExit` | Single instance, per installation |
+| `TheHandOverMessageRegistersToARealMessageId` | The registered message is stable and in the application range |
+| `TheRunningWidgetReceivesTheHandOverMessage` | End to end: a posted message reaches the widget and raises `ShowRequested` |
+| `AnEmptyKeyIsRejectedRatherThanSilentlySharing` | A missing key cannot silently merge two installations |
+
+These need an interactive window station, so they cannot run in a headless service
+session; on a runner without one they fail rather than pass silently.
 
 ### Defects the tests and CI found (all fixed)
 
@@ -60,6 +87,19 @@ The count includes every theory row (each `InlineData` is a test case).
     starts with the weekday), two hotkey modifier masks, and the claim that
     Nowruz is never on 22 March (it is, in 1301–1338; ICU confirms 22 March
     1922 is 1 Farvardin 1301).
+11. **The v1.0.0 start-up crash** — `Win32Exception: Window class name is not
+    valid` from `WidgetForm`'s constructor. Not found by any test at the time,
+    because none of them created a window. Cause and fix: `DEVELOPMENT_LOG.md`.
+12. **`InstanceIdentity` hashed differently per host** — trimming with
+    `Path.DirectorySeparatorChar` left a trailing backslash on Linux, because
+    that character is `/` there. Caught by the Linux runner on the first push,
+    not by inspection. Both separators are now listed literally.
+13. **`WM_HOTKEY` was never delivered** — handled in the widget's `WndProc`, but
+    `RegisterHotKey` posts to the thread queue. Found while fixing the start-up
+    crash; no global shortcut could ever have fired in v1.0.0.
+14. **Version properties did not exist** — `Directory.Build.props` had no
+    `<Version>` element, so `tools/Set-Version.ps1` rewrote nothing and the EXE
+    carried a default. Found while bumping to 1.0.1.
 
 ---
 
@@ -205,10 +245,15 @@ Each item says what to do and what "pass" looks like. Items marked ★ are the o
 most likely to surface a real problem.
 
 **Installation**
-1. Run `DesktopClock.exe` from a normal folder on a standard user account. ★
-   Pass: no UAC prompt, no runtime install prompt, the clock appears.
+1. Run `DesktopClock.exe` from a normal folder on a standard user account. ★ **This
+   is what v1.0.0 failed**: previously the process exited immediately with
+   `Window class name is not valid`. Pass: no UAC prompt, no runtime install
+   prompt, the clock appears, and `desktopclock-*.log` has no exception.
 2. Run it a second time. ★ Pass: no second clock; the first one shows itself and
-   the settings window opens; the second process exits.
+   the settings window opens; the second process exits. The log of the second
+   process says "The running instance was asked to show itself."
+3. While the clock is **hidden** (tray → Hide clock), run the EXE again. Pass: the
+   clock reappears and the settings window opens — hiding must not break hand-over.
 
 **Display**
 3. Drag the clock around. Pass: it follows the cursor; release and restart the
