@@ -269,7 +269,52 @@ public sealed class TopmostTests
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
     private static readonly IntPtr HWND_TOPMOST = new(-1);
+
+    private const uint NO_ACTIVATE_MOVE_SIZE = 0x0002 | 0x0001 | 0x0010;
+
+    /// <summary>Temporary probe: reports which step keeps or drops the topmost bit.</summary>
+    [Fact]
+    public void TopmostProbe()
+    {
+        RunOnSta(() =>
+        {
+            var report = new System.Text.StringBuilder();
+
+            using (var first = new WidgetSession())
+            {
+                IntPtr handle = first.Widget.Handle;
+                report.Append("created=").Append(Hex(handle)).Append("; ");
+
+                bool hidden = SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, NO_ACTIVATE_MOVE_SIZE);
+                report.Append("topmost-while-hidden(").Append(hidden).Append(")=").Append(Hex(handle)).Append("; ");
+
+                _ = ShowWindow(handle, 4 /* SW_SHOWNOACTIVATE */);
+                report.Append("after-show=").Append(Hex(handle)).Append("; ");
+
+                bool raised = SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, NO_ACTIVATE_MOVE_SIZE);
+                report.Append("topmost-after-show(").Append(raised).Append(")=").Append(Hex(handle)).Append("; ");
+            }
+
+            using (var second = new WidgetSession())
+            {
+                second.Widget.Initialize();
+                report.Append("after-initialize=").Append(Hex(second.Widget.Handle)).Append("; ");
+
+                second.Widget.ApplySettings(DefaultSettings.Create());
+                report.Append("after-apply=").Append(Hex(second.Widget.Handle)).Append("; ");
+            }
+
+            throw new Xunit.Sdk.XunitException(report.ToString());
+        });
+
+        static string Hex(IntPtr handle) =>
+            "0x" + GetWindowLongPtr(handle, GWL_EXSTYLE).ToInt64().ToString("X");
+    }
 
     [Fact]
     public void TopmostIsSetAndClearedFromTheWindowStyles()
