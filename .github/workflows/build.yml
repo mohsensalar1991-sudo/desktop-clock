@@ -48,10 +48,19 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          echo "--- failing test names ---"
-          find . -name 'test-results.trx' -print -exec sh -c 'grep -o "testName=\"[^\"]*\"" "$1" | sort -u | head -40' _ {} \;
-          echo "--- failure messages ---"
-          find . -name 'test-results.trx' -exec sh -c 'grep -o "<Message>[^<]*" "$1" | head -40' _ {} \;
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          for path in glob.glob('**/test-results.trx', recursive=True):
+              root = ET.parse(path).getroot()
+              for node in root.iter():
+                  tag = node.tag.split('}')[-1]
+                  if tag == 'UnitTestResult' and node.get('outcome') == 'Failed':
+                      print("::error title=TEST FAILED::" + (node.get('testName') or '?'))
+                  if tag == 'Message' and node.text:
+                      print("::error title=MESSAGE::" + ' '.join(node.text.split())[:400])
+          PY
 
       - name: Upload test results
         if: always()
