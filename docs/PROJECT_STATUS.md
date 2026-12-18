@@ -34,8 +34,20 @@ commit SHAs, the test results and the rollback procedure.
   edits, the selected page and the window size survive; Cancel does not undo
   it; no preview is raised and the clock's settings are untouched. Checkpoint
   at `0685e7f` (`checkpoint/v1.0.3-stage-3a-language-selection`); run
-  50327066038 — 176 core and 89 Windows UI tests passed. The window is still
-  left-to-right in both languages until 3B.
+  50327066038 — 176 core and 89 Windows UI tests passed.
+- Stage 3B: Persian lays the settings window out right to left — the
+  navigation column on the right, each row with the control on the left and
+  its label on the right, labels and check boxes right-aligned through the
+  inherited `RightToLeft`, the check-box hint inset from the right, the footer
+  packed from the left (OK, Apply, Cancel) with the status text on the right,
+  the slider readout left of the track, the colour swatch and hex text on the
+  right, the navigation glyph on the left with the accent bar on the right;
+  the hotkey box stays left-to-right and every combo drop-down is measured
+  from its widest caption in the current font. English keeps the previous
+  left-to-right layout; `RightToLeftLayout` stays false and the placement is
+  stated explicitly in `SettingsLayoutMetrics` (no implicit mirroring).
+  Checkpoint at `1d556fd` (`checkpoint/v1.0.3-stage-3b-persian-rtl`); run
+  50351481891 — 176 core and 129 Windows UI tests passed. Stage 3 is complete.
 
 | Stage | State |
 |---|---|
@@ -43,8 +55,8 @@ commit SHAs, the test results and the rollback procedure.
 | 1 — Settings initial size and layout | done — `d696cd3`, `checkpoint/v1.0.3-stage-1-settings-layout` |
 | 2 — Persian/English localization infrastructure | done — `9a5f5f3`, `checkpoint/v1.0.3-stage-2-localization-core` |
 | 3A — interface language selection and persistence | done — `0685e7f`, `checkpoint/v1.0.3-stage-3a-language-selection` |
-| 3B — Persian RTL and English LTR | pending — next (awaiting approval) |
-| 4 — Control visual states | pending |
+| 3B — Persian RTL and English LTR layout | done — `1d556fd`, `checkpoint/v1.0.3-stage-3b-persian-rtl` |
+| 4 — Control visual states | pending — next (awaiting approval) |
 | 5 — Standard window controls | pending |
 | 6 — Settings UI/UX refinement and preview | pending |
 | 7 — Application icon | pending |

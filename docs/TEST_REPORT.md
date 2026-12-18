@@ -24,12 +24,13 @@ says exactly what to do.
 |---|---|
 | Framework | xUnit 2.9.2 |
 | Projects | `tests/DesktopClock.Tests` (`net10.0`, any OS) and `tests/DesktopClock.App.UiTests` (`net10.0-windows10.0.19041.0`, Windows only) |
-| Tests | **176 core + 89 UI** on `feature/ui-ux-v1.0.3` (shipped v1.0.2: 166 + 51) |
+| Tests | **176 core + 129 UI** on `feature/ui-ux-v1.0.3` (shipped v1.0.2: 166 + 51) |
 | Runners | GitHub Actions: core on `ubuntu-latest`, UI on `windows-latest`, .NET 10 SDK |
 | Result (v1.0.2) | ✅ run 50273549017, commit `0b84503` (code in `6b917de`): **166/166 core**, **51/51 UI** |
 | Result (v1.0.3, stage 1) | ✅ run 50301220033, commit `d696cd3`: **166/166 core**, **71/71 UI** |
 | Result (v1.0.3, stage 2) | ✅ run 50306038209, commit `9a5f5f3`: **175/175 core**, **72/72 UI** |
 | Result (v1.0.3, stage 3A) | ✅ run 50327066038, commit `0685e7f`: **176/176 core**, **89/89 UI** |
+| Result (v1.0.3, stage 3B) | ✅ run 50351481891, commit `1d556fd`: **176/176 core**, **129/129 UI** |
 
 The core count includes every theory row (each `InlineData` is a test case).
 
@@ -37,8 +38,29 @@ The core count includes every theory row (each `InlineData` is a test case).
 
 | | |
 |---|---|
-| Tests | **176 core + 89 UI** (10 new core tests and 38 new Windows UI tests since v1.0.2) |
-| Last verified run (stage 3A) | ✅ run 50327066038, commit `0685e7f`: 176/176 core, 89/89 UI |
+| Tests | **176 core + 129 UI** (10 new core tests and 78 new Windows UI tests since v1.0.2) |
+| Last verified run (stage 3B) | ✅ run 50351481891, commit `1d556fd`: 176/176 core, 129/129 UI |
+
+New in stage 3B (✅ executed; both on the Windows runner):
+
+| Test | What it locks down |
+|---|---|
+| `SettingsLayoutTests.RowsKeepTheLabelLeftAndTheControlRightInEnglish` (4 DPIs) | The English row: label at the left, control at the right, inside the row, no overlap |
+| `SettingsLayoutTests.RowsPutTheControlLeftAndTheLabelRightInPersian` (4 DPIs) | The Persian row: control at the left, label at the right, inside the row, no overlap |
+| `SettingsLayoutTests.BothDirectionsGiveARowTheSameTwoColumns` (4 DPIs) | Both directions use the same column widths |
+| `SettingsLayoutTests.TheCheckHintIsInsetFromTheLeftInEnglishAndFromTheRightInPersian` (4 DPIs) | The hint label inset from the left in English, from the right in Persian |
+| `SettingsLayoutTests.TheFooterButtonsRunFromTheRightInEnglish` (4 DPIs) | English footer: OK rightmost, status on the left, no overlap |
+| `SettingsLayoutTests.TheFooterButtonsRunFromTheLeftInPersian` (4 DPIs) | Persian footer: OK leftmost, status on the right, no overlap |
+| `SettingsLayoutTests.BothDirectionsGiveTheStatusTextTheSameWidth` (4 DPIs) | The status text keeps its width in both directions |
+| `SettingsLayoutTests.TheSliderReadoutAndTrackSwapSidesInPersian` (4 DPIs) | Track left / readout right in English; readout left / track right in Persian, inside 300 px |
+| `SettingsLayoutTests.ADropDownIsAtLeastAsWideAsItsWidestItem` | The drop-down helper never narrows below the box and grows for a wider caption |
+| `SettingsWindowTests.EnglishOpensLeftToRight` | English: `RightToLeft = No`, `RightToLeftLayout = false`, navigation left of the page, left nav padding |
+| `SettingsWindowTests.PersianOpensRightToLeft` | Persian: `RightToLeft = Yes`, navigation right of the page and meeting the right edge, right-aligned heading/check box/combo, nav caption right-aligned with right padding |
+| `SettingsWindowTests.SwitchingTheLanguageMovesTheSidebar` | Persian → English → Persian moves the column at once and keeps the window size |
+| `SettingsWindowTests.TheFooterMirrorsItsButtons` | OK, Apply, Cancel from the left in Persian and from the right in English, after switching |
+| `SettingsWindowTests.EveryNavigationButtonStaysVisibleInPersian` | The stage 1 layout assertions at open, at the minimum size and in the scrollable column hold in Persian |
+| `SettingsWindowTests.TheComboBoxDropDownsAreWideEnough` | Every combo drop-down is at least its box width and as wide as its widest caption in Persian |
+| `SettingsWindowTests.ThePersianTextsMeasureInTheUiFont` | Every Persian string measures to a non-zero size in the UI font |
 
 New in stage 3A (✅ executed; the core test on the Linux runner, the others on
 the Windows runner):
@@ -70,8 +92,9 @@ now initialises the clock again for up to 2 s before failing the topmost
 assertion (the runner's foreground change can swallow one `SetWindowPos`; run
 50325380522 saw it). No product code changed.
 
-The Persian texts are now shown in a real window on the runner (stage 3A);
-the layout is still left-to-right until stage 3B.
+The Persian texts and the right-to-left layout are now shown in a real window
+on the runner (stage 3B); Persian shaping/joining and how the pages look still
+need the user's Windows 11 check (items 44–49).
 
 New in stage 2 (✅ executed; the 9 core tests on the Linux runner, the UI test
 on the Windows runner):
@@ -521,6 +544,36 @@ most likely to surface a real problem.
 43. Open the tray menu and the clock's right-click menu in Persian. ★ Pass:
     the items are in Persian, the menu reads right to left, and every item
     still does what it did in English.
+
+**v1.0.3 Stage 3B checks (Persian right-to-left layout)**
+
+44. Set the interface to فارسی. ★ Pass: the navigation column is on the
+    right; each setting's name and hint is on the right of its control; the
+    page heading, description, section titles and paragraphs are right-aligned;
+    the check boxes are drawn on the right with their text right-aligned and
+    the hints lined up under the text; nothing is clipped or overlapping at
+    the default size, at the minimum size or at 100/125/150/200% scaling.
+45. ★ Persian letters are joined and in the right order on every page and in
+    every dialog (no disconnected letters, no reversed words; ی and ک are
+    Persian forms). Check the About, Startup and Displays pages and the
+    Restore-defaults message box.
+46. ★ Mixed lines read correctly: the detected-display line, the settings
+    folder path, "Desktop Clock", `DesktopClock.exe`, `portable.txt`,
+    `PotPlayerMini64`, the shortcut hints (Ctrl/Alt/Shift/Win) and the
+    version line.
+47. The footer shows تأیید (leftmost), اعمال, لغو from the left with the
+    status text on the right; the action buttons and the error-page Close sit
+    on the right; the process-name row has افزودن on the left and the name box
+    on the right. The colour swatch shows the swatch and its #AARRGGBB on the
+    right; a slider's readout is left of its track and the track runs right
+    to left. The hotkey box keeps Ctrl+Alt+H left to right.
+48. Open every combo box: the drop-down is right-aligned, reads right to
+    left, and no Persian caption is cut off (language, preset, date formats,
+    monitor list, fonts).
+49. Switch فارسی → English and back several times: the window keeps its size,
+    position and selected page, the sidebar moves sides at once, unsaved
+    edits stay, Cancel restores the clock but keeps the chosen language, and
+    the clock on the desktop never changes (digits, dates, position).
 
 **Resource measurement (items 8–9 of section 4)**
 

@@ -5,6 +5,58 @@ defect and its cause.
 
 ---
 
+## 2026-12 — v1.0.3, stage 3B: the Persian right-to-left layout
+
+**Decision.** Persian is laid out for Persian, not mirrored mechanically:
+`RightToLeftLayout` stays false and every side is stated in
+`SettingsLayoutMetrics` for the direction it belongs to, scaled by
+`SettingsWindowMetrics.Px` and tested at 96–192 DPI without a window.
+English reproduces the previous placement to the pixel; Persian places the
+same parts right to left: the navigation column on the right, rows with the
+control on the left and the label on the right, the check-box hint inset
+from the right, the footer packed from the left (OK, Apply, Cancel) with the
+status text on the right, the slider readout left of the track, the action
+buttons and the error-page Close on the trailing side, and the process-name
+row with Add on the left.
+
+**Direction and stock controls.** The form's `RightToLeft` follows the
+language so WinForms mirrors the text and alignment of stock controls
+(labels, check boxes, combos, text boxes, and the TrackBar's direction). The
+shell's TableLayoutPanel is kept `RightToLeft = No` and its columns are
+placed explicitly (navigation and page hosts swapped in Persian), the two
+hosts and the footer carry `RightToLeft` explicitly, and `NavButton`,
+`ColorSwatchButton` and `HotkeyBox` are set `RightToLeft = No` so their
+explicitly placed caption, glyph, accent bar and Latin text are not mirrored
+again. `NavButton` takes the direction and the DPI-scaled padding from the
+caller; its accent bar sits on the right and its glyph on the left in
+Persian. `ValueSlider` takes the DPI and the direction; the readout is left
+of the track in Persian.
+
+**Drop-downs and typography.** Every combo's drop-down width is measured in
+its own font from its widest caption (language, presets, enums, monitors,
+fonts), so a longer Persian caption is not cut off. The UI keeps Segoe UI,
+which covers Persian on Windows 11; shaping and joining are left to
+GDI/Uniscribe and the bidi algorithm, with no manual reversal of any string.
+
+**Tests.** `SettingsLayoutTests` (33 cases) on the pure arithmetic: rows,
+check hint, footer and slider at 96/120/144/192 DPI, both directions keeping
+the same widths and never overlapping, the drop-down helper. In
+`SettingsWindowTests` (7 new): English opens left to right with the previous
+nav padding; Persian opens right to left with the column meeting the right
+edge, right-aligned heading/check box/combo and a right-aligned nav caption
+with right padding; switching moves the sidebar and keeps the window size;
+the footer mirrors (OK leftmost in Persian); every navigation button stays
+laid out in Persian at the minimum size and inside the column extent; combo
+drop-downs are wide enough for their widest caption; every Persian string
+measures in the UI font.
+
+**Result.** Passed both suites on its first run — no failed attempt, no
+rollback: run 50351481891, 176/176 core and 129/129 UI, checkpoint
+`checkpoint/v1.0.3-stage-3b-persian-rtl` at `1d556fd`. Persian shaping and
+the look of every page still need the user's Windows 11 check.
+
+---
+
 ## 2026-12 — v1.0.3, stage 3A: the interface language in settings.ui.json
 
 **Decision.** The interface language is a property of the window, the tray and

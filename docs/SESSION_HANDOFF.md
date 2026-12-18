@@ -17,7 +17,8 @@ The v1.0.2 release commit is `43461db` (the `v1.0.2` tag), kept by
 `backup/v1.0.2-stable`; the branch starts from `3a7fbfb` (`main`: v1.0.2 plus
 three docs/manifest-only commits).
 
-**Progress on the branch.** Stages 0–3A are done and tagged:
+**Progress on the branch.** Stages 0–3B are done and tagged (Stage 3 is
+complete):
 
 - Stage 0 — baseline and the checkpoint system, `453af19`,
   `checkpoint/v1.0.3-stage-0-baseline`.
@@ -39,15 +40,24 @@ three docs/manifest-only commits).
   window size survive), raises no preview, and Cancel does not undo it.
   `0685e7f`, `checkpoint/v1.0.3-stage-3a-language-selection` (run
   50327066038: 176 core, 89 Windows UI tests).
+- Stage 3B — the Persian right-to-left layout: navigation column on the
+  right, rows with the control left and the label right, labels and check
+  boxes right-aligned (inherited `RightToLeft`), the check-box hint inset
+  from the right, the footer OK/Apply/Cancel from the left with the status
+  text on the right, the slider readout left of the track, the colour swatch
+  on the right, the nav glyph left with the accent bar right, the hotkey box
+  left-to-right, combo drop-downs measured from their widest caption; English
+  keeps the previous layout and `RightToLeftLayout` stays false.
+  `1d556fd`, `checkpoint/v1.0.3-stage-3b-persian-rtl` (run 50351481891: 176
+  core, 129 Windows UI tests).
 
-**Next: stage 3B — the Persian right-to-left layout (awaiting approval).**
-The window is still left-to-right in both languages. 3B adds the
-`RightToLeftLayout = false` + explicit placement (sidebar on the right, labels
-and controls mirrored per row, footer mirrored, slider mirrored, nav glyph and
-accent bar swapped, Persian font fallback, measured combo drop-down width) and
-tests at 96–192 DPI. It must not touch clock rendering, monitors, hotkeys or
-the schema. Then freeze with
-`checkpoint/v1.0.3-stage-3b-persian-rtl`.
+**Next: stage 4 — control visual states (awaiting approval).** Checkbox
+(checked/unchecked/hover/focus/disabled), radio button (selected/unselected/
+hover/focus/disabled), toggle switch (on/off/hover/disabled) and button
+(normal/hover/pressed/focus/disabled) — clear, high-contrast states in both
+languages and both directions. It must not touch the clock widget, rendering,
+monitors, hotkeys, schema, presets or the Stage 3 placement. Then freeze with
+`checkpoint/v1.0.3-stage-4-control-states`.
 
 **Shipped: v1.0.2** (v1.0.1 opened blank settings; v1.0.0 crashed on start-up
 — both kept for the record).
@@ -141,6 +151,19 @@ the schema. Then freeze with
 - **Menu relabelling is in place.** `TrayIcon.SetLanguage` and
   `WidgetForm.SetLanguage` relabel the existing items and set the menu's
   `RightToLeft`; never recreate the items or re-wire their handlers.
+- **`RightToLeftLayout` stays false; the placement is explicit.** The Persian
+  layout is stated in `SettingsLayoutMetrics` (row columns, check-box hint
+  inset, footer buttons and status, slider track/readout, combo drop-down
+  width); the form's `RightToLeft` follows the language only so stock controls
+  (labels, check boxes, combos, text boxes) mirror their own text and
+  alignment. The shell's `TableLayoutPanel` is kept `RightToLeft = No` so its
+  columns are not mirrored a second time; the navigation and page hosts and
+  the footer set `RightToLeft` explicitly. `NavButton`, `ColorSwatchButton`
+  and `HotkeyBox` set `RightToLeft = No` so their explicitly placed captions
+  and glyphs are not mirrored again. Do not turn on `RightToLeftLayout`.
+- **Every manual position goes through `SettingsLayoutMetrics`.** New rows,
+  buttons and sliders take their sides from it (and get pure tests at
+  96–192 DPI); an absolute `SetBounds(0, …)` is left-aligned in Persian.
 - **The topmost UI test retries briefly.** `TopmostIsSetAndClearedFromTheWindowStyles`
   initialises the clock again for up to 2 s before failing: the runner's
   foreground change can swallow one `SetWindowPos` (run 50325380522), and the
@@ -185,6 +208,7 @@ the schema. Then freeze with
 | Single instance, hand-over | `Core/Settings/InstanceIdentity.cs`, `App/Services/SingleInstanceGuard.cs`, `InstanceChannel.cs` |
 | A settings page or its layout | `App/SettingsUi/SettingsWindow.cs`, `SettingsUi/Theme.cs` |
 | The settings window's size arithmetic | `App/SettingsUi/SettingsWindowMetrics.cs` |
+| Row, footer, slider and hint placement (RTL/LTR) | `App/SettingsUi/SettingsLayoutMetrics.cs` |
 | The settings window's own state (size, language) | `App/SettingsUi/UiStateStore.cs` (`settings.ui.json`) |
 | The interface language at start-up and after a switch | `SettingsWindow.ApplyLanguage`, `TrayIcon.SetLanguage`, `WidgetForm.SetLanguage`, `ClockApplicationContext` |
 | Interface text (English/Persian) | `Core/Localization/Strings.cs`, `Language.cs` |

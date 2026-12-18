@@ -20,9 +20,11 @@
       clock and calendar settings. Checkpoint
       `checkpoint/v1.0.3-stage-3a-language-selection` at `0685e7f` (run
       50327066038: 176 core, 89 UI)
-- [ ] Stage 3B — Persian RTL and English LTR layout (sidebar on the right in
-      Persian, labels/controls mirrored, Persian typography); awaiting
-      approval. Tag: `checkpoint/v1.0.3-stage-3b-persian-rtl`
+- [x] Stage 3B — Persian RTL and English LTR layout (sidebar on the right in
+      Persian, rows with control left / label right, mirrored footer and
+      slider, Persian typography, combo drop-down widths). Checkpoint
+      `checkpoint/v1.0.3-stage-3b-persian-rtl` at `1d556fd` (run 50351481891:
+      176 core, 129 UI). Stage 3 is complete
 - [ ] Stage 4 — Checkbox, radio, toggle and button visual states
 - [ ] Stage 5 — Minimize, maximize, restore and close; title-bar double-click
 - [ ] Stage 6 — Settings UI/UX refinement and the live preview
