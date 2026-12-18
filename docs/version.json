@@ -2,7 +2,7 @@
   "name": "Desktop Clock",
   "short_name": "Clock",
   "description": "Minimal native Windows 11 desktop clock with Persian and Gregorian dates.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "repository": "https://github.com/mohsensalar1991-sudo/desktop-clock",
   "platforms": ["windows"],
@@ -22,6 +22,14 @@
     "Portable mode",
     "JSON settings with export/import"
   ],
+  "fixes": {
+    "1.0.1": [
+      "Start-up crash: the widget window no longer sets an unregistered CreateParams.ClassName",
+      "Single instance: named mutex for exclusion, registered window message for hand-over",
+      "Global hotkeys now reach the application (WM_HOTKEY arrives on the thread queue)",
+      "Version information is written into the EXE"
+    ]
+  },
   "publishing": {
     "script": "tools/Publish.ps1",
     "selfContained": true,

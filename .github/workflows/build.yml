@@ -161,8 +161,13 @@ jobs:
           RELEASE_TITLE: Desktop Clock 1.0.1
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists; replacing its executable."
+            echo "Release $RELEASE_TAG already exists; replacing its executable and notes."
             gh release upload "$RELEASE_TAG" artifacts/win-x64/DesktopClock.exe --clobber
+            # Without this the body keeps whatever it was created with — v1.0.1
+            # was first published carrying v1.0.0's notes.
+            gh release edit "$RELEASE_TAG" \
+              --title "$RELEASE_TITLE" \
+              --notes-file docs/RELEASE_NOTES.md
           else
             echo "Creating release $RELEASE_TAG."
             gh release create "$RELEASE_TAG" \
