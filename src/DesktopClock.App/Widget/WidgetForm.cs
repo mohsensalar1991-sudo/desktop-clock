@@ -7,6 +7,7 @@ using DesktopClock.App.Services;
 using DesktopClock.Core.Formatting;
 using DesktopClock.Core.Logging;
 using DesktopClock.Core.Settings;
+using WinTimer = System.Windows.Forms.Timer;
 
 namespace DesktopClock.App.Widget;
 
@@ -34,10 +35,10 @@ public sealed class WidgetForm : Form
     private readonly ClockRenderer _renderer;
     private readonly ILog _log;
     private readonly WindowManager _window;
-    private readonly Timer _ticker;
-    private readonly Timer _topmostKeeper;
-    private readonly Timer _persistPositionTimer;
-    private readonly Timer _displayChangeSettleTimer;
+    private readonly WinTimer _ticker;
+    private readonly WinTimer _topmostKeeper;
+    private readonly WinTimer _persistPositionTimer;
+    private readonly WinTimer _displayChangeSettleTimer;
 
     private AppSettings _settings;
     private WidgetFrame? _frame;
@@ -76,19 +77,19 @@ public sealed class WidgetForm : Form
 
         _window = new WindowManager(Handle);
 
-        _ticker = new Timer { Interval = 1000 };
+        _ticker = new WinTimer { Interval = 1000 };
         _ticker.Tick += OnTick;
 
         // Another topmost window (a player entering fullscreen, an overlay) can be
         // placed above ours. Re-asserting the topmost band every few seconds is the
         // cheapest reliable countermeasure: one SetWindowPos, no focus change.
-        _topmostKeeper = new Timer { Interval = 4000 };
+        _topmostKeeper = new WinTimer { Interval = 4000 };
         _topmostKeeper.Tick += OnKeepTopmost;
 
-        _persistPositionTimer = new Timer { Interval = 700 };
+        _persistPositionTimer = new WinTimer { Interval = 700 };
         _persistPositionTimer.Tick += OnPersistPositionTick;
 
-        _displayChangeSettleTimer = new Timer { Interval = 400 };
+        _displayChangeSettleTimer = new WinTimer { Interval = 400 };
         _displayChangeSettleTimer.Tick += OnDisplaySettled;
     }
 

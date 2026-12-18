@@ -8,6 +8,7 @@ using DesktopClock.App.Widget;
 using DesktopClock.Core.Input;
 using DesktopClock.Core.Logging;
 using DesktopClock.Core.Settings;
+using WinTimer = System.Windows.Forms.Timer;
 
 namespace DesktopClock.App;
 
@@ -36,8 +37,8 @@ public sealed class ClockApplicationContext : ApplicationContext
     private readonly TrayIcon _tray;
     private readonly HotkeyManager _hotkeys;
     private readonly ForegroundWatcher _watcher;
-    private readonly Timer _autoHideDelayTimer;
-    private readonly Timer _startupDelayTimer;
+    private readonly WinTimer _autoHideDelayTimer;
+    private readonly WinTimer _startupDelayTimer;
 
     private AppSettings _settings;
     private SettingsWindow? _settingsWindow;
@@ -69,10 +70,10 @@ public sealed class ClockApplicationContext : ApplicationContext
         _watcher = new ForegroundWatcher();
         _watcher.ForegroundChanged += OnForegroundChanged;
 
-        _autoHideDelayTimer = new Timer { Interval = 1000 };
+        _autoHideDelayTimer = new WinTimer { Interval = 1000 };
         _autoHideDelayTimer.Tick += OnAutoHideDelayElapsed;
 
-        _startupDelayTimer = new Timer { Interval = 1000 };
+        _startupDelayTimer = new WinTimer { Interval = 1000 };
         _startupDelayTimer.Tick += OnStartupDelayElapsed;
 
         _tray = new TrayIcon(settings);

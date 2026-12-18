@@ -1144,7 +1144,7 @@ public sealed class SettingsWindow : Form
         Paragraph(cost, "The clock renders into a single ARGB bitmap and repaints only when the drawn text actually changes: once a minute with seconds hidden, once a second with seconds shown, and not at all while the clock is hidden. There are no background threads, no network access and no telemetry.");
 
         var calendar = Section(page, "Calendar accuracy");
-        Paragraph(calendar, "Persian dates use the Solar Hijri leap-year rule with its irregular 33-year cycles (the Borkowski / Jalaali algorithm). It is exact from 1799 to 2254; both calendars are checked against reference dates in the automated tests.");
+        Paragraph(calendar, "Persian dates use the Solar Hijri leap-year rule with its irregular 33-year cycles (the Borkowski / Jalaali algorithm). The supported range is 1799 to 2254, and the automated tests check it against reference dates on every build. It agrees with the browser's Persian calendar on every day of that range except two 22nd-23rd century years (see Known limitations, §4a).");
 
         var diagnostics = Section(page, "Diagnostics");
         Action(diagnostics, "Open log folder", () => OpenFolder(_environment.DataDirectory));

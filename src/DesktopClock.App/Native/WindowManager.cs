@@ -133,7 +133,7 @@ public sealed class WindowManager
     /// WinEvent hook on the foreground window, used by the auto-hide feature.
     /// The caller must keep a reference to the delegate alive for the hook's lifetime.
     /// </summary>
-    public static IntPtr HookForegroundChanges(NativeMethods.WinEventDelegate callback)
+    internal static IntPtr HookForegroundChanges(NativeMethods.WinEventDelegate callback)
     {
         return NativeMethods.SetWinEventHook(
             NativeMethods.EVENT_SYSTEM_FOREGROUND,
