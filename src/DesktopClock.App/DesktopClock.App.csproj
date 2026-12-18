@@ -48,6 +48,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The Windows UI tests check the window's internal size arithmetic
+         (SettingsWindowMetrics) and its own state store (UiStateStore). -->
+    <InternalsVisibleTo Include="DesktopClock.App.UiTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="Assets\app.ico" Condition="Exists('Assets\app.ico')" />
   </ItemGroup>
 
