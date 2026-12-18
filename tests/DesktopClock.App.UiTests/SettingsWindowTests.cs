@@ -39,6 +39,7 @@ public sealed class SettingsWindowTests
             using var session = new SettingsSession();
             session.Window.ShowPage();
             Pump();
+            AssertNoErrors(session);
 
             Assert.True(session.Window.Visible, "The settings window did not become visible.");
             Assert.True(session.Window.ClientSize.Width >= 600, $"The window is only {session.Window.ClientSize.Width}px wide.");
@@ -86,6 +87,7 @@ public sealed class SettingsWindowTests
             using var session = new SettingsSession();
             session.Window.ShowPage();
             Pump();
+            AssertNoErrors(session);
 
             Assert.NotEmpty(SettingsWindow.PageTitles);
 
@@ -93,6 +95,7 @@ public sealed class SettingsWindowTests
             {
                 session.Window.ShowPage(title);
                 Pump();
+                AssertNoErrors(session);
 
                 Panel host = FindPageHost(session.Window);
                 Control[] pages = host.Controls.Cast<Control>().Where(control => control.Visible).ToArray();
@@ -148,6 +151,7 @@ public sealed class SettingsWindowTests
             Assert.NotNull(appearance);
             appearance!.PerformClick();
             Pump();
+            AssertNoErrors(session);
 
             Control page = CurrentPage(session.Window);
             Assert.Contains(
@@ -168,10 +172,12 @@ public sealed class SettingsWindowTests
             using var session = new SettingsSession();
             session.Window.ShowPage("Displays");
             Pump();
+            AssertNoErrors(session);
 
             Size original = session.Window.ClientSize;
             session.Window.ClientSize = new Size(original.Width + 120, original.Height + 80);
             Pump();
+            AssertNoErrors(session);
 
             Control page = CurrentPage(session.Window);
             Assert.True(page.Width >= 300, "The page lost its width after a resize.");
@@ -200,11 +206,13 @@ public sealed class SettingsWindowTests
             using var session = new SettingsSession();
             session.Window.ShowPage();
             Pump();
+            AssertNoErrors(session);
 
             foreach (string title in new[] { "General", "Startup", "About", "General" })
             {
                 session.Window.ShowPage(title);
                 Pump();
+                AssertNoErrors(session);
 
                 Control page = CurrentPage(session.Window);
                 int pageCount = FindPageHost(session.Window).Controls.Cast<Control>().Count(control => control.Visible);
@@ -215,6 +223,15 @@ public sealed class SettingsWindowTests
     }
 
     // ------------------------------------------------------------- helpers
+
+    private static void AssertNoErrors(SettingsSession session)
+    {
+        string[] errors = session.Log.Lines
+            .Where(line => line.StartsWith("error:", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.True(errors.Length == 0, "The settings window logged an error: " + string.Join(" | ", errors));
+    }
 
     private static void Pump()
     {
@@ -308,6 +325,38 @@ public sealed class SettingsWindowTests
     }
 }
 
+/// <summary>Captures the log so a failed window build reports its exception.</summary>
+internal sealed class RecordingLog : ILog
+{
+    private readonly List<string> _lines = [];
+
+    public IReadOnlyList<string> Lines
+    {
+        get
+        {
+            lock (_lines)
+            {
+                return [.. _lines];
+            }
+        }
+    }
+
+    public void Info(string message) => Add("info: " + message);
+
+    public void Warn(string message) => Add("warn: " + message);
+
+    public void Error(string message, Exception? exception = null) =>
+        Add("error: " + message + (exception is null ? string.Empty : " " + exception));
+
+    private void Add(string line)
+    {
+        lock (_lines)
+        {
+            _lines.Add(line);
+        }
+    }
+}
+
 /// <summary>Creates and disposes one settings window with a throwaway data folder.</summary>
 internal sealed class SettingsSession : IDisposable
 {
@@ -322,10 +371,14 @@ internal sealed class SettingsSession : IDisposable
         var environment = new TestEnvironment(_folder);
         _renderer = new ClockRenderer();
         var store = new SettingsStore(environment, NullLog.Instance);
-        Window = new SettingsWindow(DefaultSettings.Create(), _renderer, environment, store, NullLog.Instance);
+        Log = new RecordingLog();
+        Window = new SettingsWindow(DefaultSettings.Create(), _renderer, environment, store, Log);
     }
 
     public SettingsWindow Window { get; }
+
+    /// <summary>Everything the window logged; an error here is why a page is missing.</summary>
+    public RecordingLog Log { get; }
 
     public void Dispose()
     {

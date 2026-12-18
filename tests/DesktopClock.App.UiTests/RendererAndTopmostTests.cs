@@ -249,9 +249,21 @@ public sealed class TopmostTests
         {
             using var session = new WidgetSession();
             session.Widget.Initialize();
+            Application.DoEvents();
 
             long style = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
-            Assert.True((style & WS_EX_TOPMOST) != 0, "The clock is not in the topmost band after starting.");
+            if ((style & WS_EX_TOPMOST) == 0)
+            {
+                // Ask once more through the same API, so a lost style can be told
+                // apart from an API that never applied it.
+                new WindowManager(session.Widget.Handle).RaiseTopmost();
+                long retried = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
+                throw new Xunit.Sdk.XunitException(
+                    $"The clock is not in the topmost band after starting: style 0x{style:X}, after another RaiseTopmost 0x{retried:X}, " +
+                    $"visible {session.Widget.IsWidgetVisible}, current monitor {session.Widget.CurrentMonitor?.DeviceName ?? "none"}, " +
+                    $"handle 0x{session.Widget.Handle.ToInt64():X}.");
+            }
+
             Assert.True((style & 0x00080000) != 0, "WS_EX_LAYERED was lost.");
             Assert.True((style & 0x08000000) != 0, "WS_EX_NOACTIVATE was lost.");
 
