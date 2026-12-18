@@ -492,9 +492,10 @@ internal sealed class NavButton : Button
     private readonly string _glyph;
     private bool _selected;
 
-    public NavButton(string glyph, string caption)
+    public NavButton(string glyph, string caption, string pageTitle)
     {
         _glyph = glyph;
+        PageTitle = pageTitle;
         Text = caption;
         Width = 186;
         Height = 38;
@@ -507,6 +508,12 @@ internal sealed class NavButton : Button
         ForeColor = Theme.Muted;
         BackColor = Color.Transparent;
     }
+
+    /// <summary>
+    /// The page this button opens, as <c>SettingsWindow.PageTitles</c> names it;
+    /// the caption is in the interface language and is not an identity.
+    /// </summary>
+    public string PageTitle { get; }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Selected

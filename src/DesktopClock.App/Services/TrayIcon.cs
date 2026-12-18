@@ -1,6 +1,7 @@
 using System.Drawing;
 using DesktopClock.App.Services;
 using DesktopClock.Core.Input;
+using DesktopClock.Core.Localization;
 using DesktopClock.Core.Settings;
 
 namespace DesktopClock.App.Services;
@@ -9,6 +10,12 @@ namespace DesktopClock.App.Services;
 /// The notification-area icon and its menu: the only always-available way into
 /// the application when the clock is hidden or click-through is on.
 /// </summary>
+/// <remarks>
+/// Every caption comes from <see cref="Strings"/> in the interface language.
+/// The language is a constructor argument (default English) so the caller can
+/// choose it; the menu's behaviour is otherwise unchanged, and the tray keeps
+/// its icon, its items and their order.
+/// </remarks>
 public sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon _icon;
@@ -16,36 +23,37 @@ public sealed class TrayIcon : IDisposable
     private readonly ToolStripMenuItem _lockPosition;
     private readonly ToolStripMenuItem _topmost;
     private readonly ToolStripMenuItem _clickThrough;
+    private readonly Language _language;
     private AppSettings _settings;
     private bool _disposed;
 
-    public TrayIcon(AppSettings settings)
+    public TrayIcon(AppSettings settings, Language language = Language.English)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
+        _language = language;
 
         var menu = new ContextMenuStrip { ShowImageMargin = false };
 
-        var settingsItem = new ToolStripMenuItem("Open settings…") { Font = new Font(Control.DefaultFont, FontStyle.Bold) };
+        var settingsItem = new ToolStripMenuItem(T("tray.openSettings")) { Font = new Font(Control.DefaultFont, FontStyle.Bold) };
         settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
 
-        _toggleClock = new ToolStripMenuItem("Hide clock");
+        _toggleClock = new ToolStripMenuItem(T("tray.hide"));
         _toggleClock.Click += (_, _) => ToggleClockRequested?.Invoke();
 
-        _lockPosition = new ToolStripMenuItem("Lock position") { CheckOnClick = true };
+        _lockPosition = new ToolStripMenuItem(T("tray.lock")) { CheckOnClick = true };
         _lockPosition.Click += (_, _) => SettingsChangeRequested?.Invoke(new TrayAction(TrayActionKind.LockPosition, _lockPosition.Checked));
 
-        _topmost = new ToolStripMenuItem("Always on top") { CheckOnClick = true };
+        _topmost = new ToolStripMenuItem(T("tray.alwaysOnTop")) { CheckOnClick = true };
         _topmost.Click += (_, _) => SettingsChangeRequested?.Invoke(new TrayAction(TrayActionKind.AlwaysOnTop, _topmost.Checked));
 
-        _clickThrough = new ToolStripMenuItem("Click-through") { CheckOnClick = true };
+        _clickThrough = new ToolStripMenuItem(T("tray.clickThrough")) { CheckOnClick = true };
         _clickThrough.Click += (_, _) => SettingsChangeRequested?.Invoke(new TrayAction(TrayActionKind.ClickThrough, _clickThrough.Checked));
 
-        var portableNote = string.Empty;
-        var aboutItem = new ToolStripMenuItem("About Desktop Clock");
+        var aboutItem = new ToolStripMenuItem(T("tray.about"));
         aboutItem.Click += (_, _) => SettingsRequested?.Invoke();
 
-        var exitItem = new ToolStripMenuItem("Exit");
+        var exitItem = new ToolStripMenuItem(T("tray.exit"));
         exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
         menu.Items.AddRange(
@@ -66,7 +74,7 @@ public sealed class TrayIcon : IDisposable
         _icon = new NotifyIcon
         {
             Icon = IconFactory.CreateTrayIcon(),
-            Text = "Desktop Clock",
+            Text = T("tray.tooltip"),
             Visible = true,
             ContextMenuStrip = menu,
         };
@@ -79,8 +87,6 @@ public sealed class TrayIcon : IDisposable
                 SettingsRequested?.Invoke();
             }
         };
-
-        _ = portableNote;
     }
 
     /// <summary>Raised on "Open settings", a double-click, or the About item.</summary>
@@ -106,7 +112,7 @@ public sealed class TrayIcon : IDisposable
 
     private void Refresh(bool? clockVisible, string? hotkeyDisplay)
     {
-        _toggleClock.Text = clockVisible is null or true ? "Hide clock" : "Show clock";
+        _toggleClock.Text = clockVisible is null or true ? T("tray.hide") : T("tray.show");
         _lockPosition.Checked = _settings.Window.PositionLocked;
         _topmost.Checked = _settings.Window.AlwaysOnTop;
         _clickThrough.Checked = _settings.Window.ClickThrough;
@@ -114,10 +120,12 @@ public sealed class TrayIcon : IDisposable
         // NotifyIcon.Text is limited to 127 characters; longer text throws.
         string hotkey = hotkeyDisplay ?? FormatHotkey(_settings.Hotkeys.ShowHide);
         string tooltip = hotkey.Length > 0
-            ? $"Desktop Clock — {hotkey} to show or hide"
-            : "Desktop Clock";
+            ? Strings.Format(_language, "tray.tooltip.hotkey", hotkey)
+            : T("tray.tooltip");
         _icon.Text = tooltip.Length <= 127 ? tooltip : tooltip[..127];
     }
+
+    private string T(string key) => Strings.Get(_language, key);
 
     private static string FormatHotkey(HotkeySettings hotkey) =>
         hotkey.Enabled && !hotkey.IsEmpty ? HotkeyText.Format(hotkey.Modifiers, hotkey.VirtualKey) : string.Empty;

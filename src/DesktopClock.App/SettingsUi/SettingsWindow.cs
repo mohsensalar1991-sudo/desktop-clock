@@ -6,6 +6,7 @@ using DesktopClock.App.Rendering;
 using DesktopClock.App.Services;
 using DesktopClock.Core.Formatting;
 using DesktopClock.Core.Input;
+using DesktopClock.Core.Localization;
 using DesktopClock.Core.Logging;
 using DesktopClock.Core.Settings;
 using ClockTextAlignment = DesktopClock.Core.Settings.TextAlignment;
@@ -66,16 +67,19 @@ public sealed class SettingsWindow : Form
     private static readonly bool[] HourFormats = [true, false];
     private static readonly int[] FontWeights = [300, 400, 600, 700, 800];
 
-    private static readonly (string Title, string Glyph, Func<SettingsWindow, StackPanel> Build)[] Pages =
+    // Title is the page's identity: ShowPage("Displays") and the tests use it.
+    // CaptionKey is the text the user sees in the navigation column and as the
+    // page heading, so a translated title never changes the identity.
+    private static readonly (string Title, string CaptionKey, string Glyph, Func<SettingsWindow, StackPanel> Build)[] Pages =
     [
-        (GeneralPage, "\uE713", window => window.BuildGeneralPage()),
-        (AppearancePage, "\uE790", window => window.BuildAppearancePage()),
-        (DateTimePage, "\uE787", window => window.BuildDateTimePage()),
-        (DisplaysPage, "\uE7F4", window => window.BuildDisplaysPage()),
-        (BehaviourPage, "\uE7C4", window => window.BuildBehaviourPage()),
-        (ShortcutsPage, "\uE765", window => window.BuildShortcutsPage()),
-        (StartupPage, "\uE7E8", window => window.BuildStartupPage()),
-        (AboutPage, "\uE946", window => window.BuildAboutPage()),
+        (GeneralPage, "page.general.title", "\uE713", window => window.BuildGeneralPage()),
+        (AppearancePage, "page.appearance.title", "\uE790", window => window.BuildAppearancePage()),
+        (DateTimePage, "page.datetime.title", "\uE787", window => window.BuildDateTimePage()),
+        (DisplaysPage, "page.displays.title", "\uE7F4", window => window.BuildDisplaysPage()),
+        (BehaviourPage, "page.behaviour.title", "\uE7C4", window => window.BuildBehaviourPage()),
+        (ShortcutsPage, "page.shortcuts.title", "\uE765", window => window.BuildShortcutsPage()),
+        (StartupPage, "page.startup.title", "\uE7E8", window => window.BuildStartupPage()),
+        (AboutPage, "page.about.title", "\uE946", window => window.BuildAboutPage()),
     ];
 
     /// <summary>Page titles in navigation order.</summary>
@@ -95,6 +99,7 @@ public sealed class SettingsWindow : Form
 
     private float _scale = 1f;
     private int _dpi;
+    private Language _language = Language.English;
 
     private TableLayoutPanel? _root;
     private Panel? _navHost;
@@ -131,7 +136,7 @@ public sealed class SettingsWindow : Form
 
         SuspendLayout();
 
-        Text = "Desktop Clock settings";
+        Text = T("settings.title");
         Font = Theme.Body;
         BackColor = Theme.Page;
         ForeColor = Theme.Text;
@@ -202,6 +207,26 @@ public sealed class SettingsWindow : Form
     // ------------------------------------------------------------------ scale
 
     private int Px(int value) => (int)Math.Round(value * _scale);
+
+    /// <summary>A visible string of the interface in the language it is shown in.</summary>
+    private string T(string key) => Strings.Get(_language, key);
+
+    /// <summary>A visible string of the interface with its <c>{0}</c> arguments filled in.</summary>
+    private string F(string key, params object[] arguments) => Strings.Format(_language, key, arguments);
+
+    /// <summary>The text the user sees for a page: its heading and its navigation button.</summary>
+    private string PageCaption(string title)
+    {
+        foreach (var page in Pages)
+        {
+            if (string.Equals(page.Title, title, StringComparison.Ordinal))
+            {
+                return T(page.CaptionKey);
+            }
+        }
+
+        return title;
+    }
 
     private Padding Pad(int left, int top, int right, int bottom) =>
         new(Px(left), Px(top), Px(right), Px(bottom));
@@ -499,14 +524,14 @@ public sealed class SettingsWindow : Form
         };
 
         int width = Math.Max(Px(200), Px(PageWidth - (PagePadding * 2)));
-        page.Controls.Add(TextBlock("Desktop Clock settings", Theme.Heading, Theme.Text, width));
+        page.Controls.Add(TextBlock(T("build.failed.title"), Theme.Heading, Theme.Text, width));
         page.Controls.Add(TextBlock(
-            "The settings could not be laid out. The details are in the log file.\n\n" + ex.Message,
+            F("build.failed.text", ex.Message),
             Theme.Small,
             WarningColor,
             width));
 
-        var close = MakeButton("Close", 92, primary: true);
+        var close = MakeButton(T("build.failed.close"), 92, primary: true);
         close.Click += (_, _) => Close();
 
         var buttonRow = new Panel { BackColor = Color.Transparent, Width = width, Height = close.Height + Px(4) };
@@ -529,7 +554,7 @@ public sealed class SettingsWindow : Form
 
         _statusText = new Label
         {
-            Text = "Changes are previewed on the clock as you make them.",
+            Text = T("footer.status"),
             AutoSize = false,
             TextAlign = ContentAlignment.MiddleLeft,
             ForeColor = Theme.Muted,
@@ -537,13 +562,13 @@ public sealed class SettingsWindow : Form
             BackColor = Color.Transparent,
         };
 
-        var cancel = MakeButton("Cancel", 92);
+        var cancel = MakeButton(T("footer.cancel"), 92);
         cancel.Click += (_, _) => Cancel();
 
-        var apply = MakeButton("Apply", 92);
+        var apply = MakeButton(T("footer.apply"), 92);
         apply.Click += (_, _) => ApplyAndKeepOpen();
 
-        var ok = MakeButton("OK", 92, primary: true);
+        var ok = MakeButton(T("footer.ok"), 92, primary: true);
         ok.Click += (_, _) => ApplyAndClose();
 
         _footerButtons.Clear();
@@ -595,9 +620,9 @@ public sealed class SettingsWindow : Form
         _navStack.Controls.Clear();
         _navButtons.Clear();
 
-        foreach (var (title, glyph, _) in Pages)
+        foreach (var (title, captionKey, glyph, _) in Pages)
         {
-            var button = new NavButton(glyph, title)
+            var button = new NavButton(glyph, T(captionKey), title)
             {
                 Width = Px(NavButtonWidth),
                 Height = Px(NavButtonHeight),
@@ -659,9 +684,9 @@ public sealed class SettingsWindow : Form
         var definition = Pages[index];
         _selectedPage = definition.Title;
 
-        foreach (NavButton button in _navButtons)
+        for (int position = 0; position < _navButtons.Count; position++)
         {
-            button.Selected = string.Equals(button.Text, definition.Title, StringComparison.Ordinal);
+            _navButtons[position].Selected = position == index;
         }
 
         StackPanel page;
@@ -695,8 +720,8 @@ public sealed class SettingsWindow : Form
 
     private StackPanel BuildErrorPage(string title, Exception ex)
     {
-        StackPanel page = NewPage(title, "This page could not be built. The details are in the log file.");
-        CardPanel card = Section(page, "Error");
+        StackPanel page = NewPage(PageCaption(title), T("page.error.description"));
+        CardPanel card = Section(page, T("section.error"));
         Paragraph(card, ex.ToString(), warning: true);
         return page;
     }
@@ -1071,64 +1096,66 @@ public sealed class SettingsWindow : Form
 
     private StackPanel BuildGeneralPage()
     {
-        StackPanel page = NewPage(GeneralPage, "How the clock behaves day to day. Always-On-Top, position lock and click-through are also on the tray menu and the clock's right-click menu.");
+        StackPanel page = NewPage(T("page.general.title"), T("page.general.description"));
 
-        CardPanel clock = Section(page, "Clock");
-        Check(clock, "Show the time", null, _edit.Clock.ShowClock, value =>
+        CardPanel clock = Section(page, T("section.clock"));
+        Check(clock, T("general.showClock"), null, _edit.Clock.ShowClock, value =>
         {
             _edit.Clock.ShowClock = value;
             Changed();
         });
 
-        CardPanel window = Section(page, "Window");
-        Check(window, "Always on top", "Keeps the clock above normal windows. A player rendering in exclusive fullscreen can still cover it.", _edit.Window.AlwaysOnTop, value =>
+        CardPanel window = Section(page, T("section.window"));
+        Check(window, T("general.alwaysOnTop"), T("general.alwaysOnTop.hint"), _edit.Window.AlwaysOnTop, value =>
         {
             _edit.Window.AlwaysOnTop = value;
             Changed();
         });
 
-        Check(window, "Keep the clock above fullscreen video", "Re-asserts the topmost position when another topmost window covers the clock, without taking focus. This is what keeps the clock visible over borderless-fullscreen video.", _edit.Startup.RaiseOverFullscreen, value =>
+        Check(window, T("general.raiseOverFullscreen"), T("general.raiseOverFullscreen.hint"), _edit.Startup.RaiseOverFullscreen, value =>
         {
             _edit.Startup.RaiseOverFullscreen = value;
             Changed();
         });
 
-        Check(window, "Click-through", "The mouse passes through the clock to whatever is behind it. Use the tray icon or the shortcut to turn this off again.", _edit.Window.ClickThrough, value =>
+        Check(window, T("general.clickThrough"), T("general.clickThrough.hint"), _edit.Window.ClickThrough, value =>
         {
             _edit.Window.ClickThrough = value;
             Changed();
         });
 
-        Check(window, "Lock position", "Prevents accidental dragging.", _edit.Window.PositionLocked, value =>
+        Check(window, T("general.lockPosition"), T("general.lockPosition.hint"), _edit.Window.PositionLocked, value =>
         {
             _edit.Window.PositionLocked = value;
             Changed();
         });
 
-        CardPanel position = Section(page, "Position");
+        CardPanel position = Section(page, T("section.position"));
         Paragraph(
             position,
-            $"Remembered at X = {_edit.Monitor.X?.ToString(CultureInfo.InvariantCulture) ?? "automatic"}, " +
-            $"Y = {_edit.Monitor.Y?.ToString(CultureInfo.InvariantCulture) ?? "automatic"} " +
-            $"on {_edit.Monitor.TargetFriendlyName ?? "the last display used"}. Drag the clock to move it; the position is saved automatically.");
+            F(
+                "general.position.remembered",
+                _edit.Monitor.X?.ToString(CultureInfo.InvariantCulture) ?? T("general.position.automatic"),
+                _edit.Monitor.Y?.ToString(CultureInfo.InvariantCulture) ?? T("general.position.automatic"),
+                _edit.Monitor.TargetFriendlyName ?? T("general.position.lastDisplay")));
 
-        Action(position, "Show the clock now", () => RevealClockRequested?.Invoke());
+        Action(position, T("general.showClockNow"), () => RevealClockRequested?.Invoke());
 
         return page;
     }
 
     private StackPanel BuildAppearancePage()
     {
-        StackPanel page = NewPage(AppearancePage, "Background, typography and layout. Every change appears on the clock immediately; Cancel puts the previous look back.");
+        StackPanel page = NewPage(T("page.appearance.title"), T("page.appearance.description"));
 
-        CardPanel presets = Section(page, "Preset");
+        CardPanel presets = Section(page, T("section.preset"));
         Combo(
             presets,
-            "Apply a preset",
-            "Minimal has no card at all, Classic is a translucent card, Cinema is a large card-less clock for video.",
+            T("appearance.preset"),
+            T("appearance.preset.hint"),
             _edit.Presets.Select(preset => preset.Name),
             _edit.ActivePreset ?? DefaultSettings.ClassicPresetName,
-            name => name,
+            PresetCaption,
             name =>
             {
                 AppearancePreset? preset = _edit.Presets.FirstOrDefault(item => item.Name == name);
@@ -1144,163 +1171,163 @@ public sealed class SettingsWindow : Form
                 BeginInvoke(new Action(() => ReloadPage(AppearancePage)));
             });
 
-        CardPanel background = Section(page, "Background");
-        Combo(background, "Mode", "Transparent paints nothing; the desktop shows through.", Enum.GetValues<BackgroundMode>(), _edit.Appearance.BackgroundMode, EnumDisplay.Describe, value =>
+        CardPanel background = Section(page, T("section.background"));
+        Combo(background, T("background.mode"), T("background.mode.hint"), Enum.GetValues<BackgroundMode>(), _edit.Appearance.BackgroundMode, value => EnumDisplay.Describe(value, _language), value =>
         {
             _edit.Appearance.BackgroundMode = value;
             Changed();
         });
 
-        ColorRow(background, "Colour", null, _edit.Appearance.BackgroundColor, value =>
+        ColorRow(background, T("background.colour"), null, _edit.Appearance.BackgroundColor, value =>
         {
             _edit.Appearance.BackgroundColor = value;
             Changed();
         });
 
-        Slider(background, "Opacity", "0 is fully transparent, 100 fully solid.", 0, 100, _edit.Appearance.BackgroundOpacity, "%", value =>
+        Slider(background, T("background.opacity"), T("background.opacity.hint"), 0, 100, _edit.Appearance.BackgroundOpacity, "%", value =>
         {
             _edit.Appearance.BackgroundOpacity = (int)Math.Round(value);
             Changed();
         });
 
-        Slider(background, "Window opacity", "Never goes below 20% so the clock cannot vanish by accident.", 20, 100, _edit.Appearance.WindowOpacity, "%", value =>
+        Slider(background, T("background.windowOpacity"), T("background.windowOpacity.hint"), 20, 100, _edit.Appearance.WindowOpacity, "%", value =>
         {
             _edit.Appearance.WindowOpacity = (int)Math.Round(value);
             Changed();
         });
 
-        Check(background, "Fixed background size", "Sizes the card from the widest text the settings can produce, so it no longer changes size when the digits do. Off, the card follows the text of the moment.", _edit.Appearance.FixedSize, value =>
+        Check(background, T("background.fixedSize"), T("background.fixedSize.hint"), _edit.Appearance.FixedSize, value =>
         {
             _edit.Appearance.FixedSize = value;
             Changed();
         });
 
-        CardPanel typography = Section(page, "Typography");
-        FontRow(typography, "Clock font", null, _edit.Clock.FontFamily, value =>
+        CardPanel typography = Section(page, T("section.typography"));
+        FontRow(typography, T("typography.clockFont"), null, _edit.Clock.FontFamily, value =>
         {
             _edit.Clock.FontFamily = value;
             Changed();
         });
 
-        Slider(typography, "Clock size", null, 16, 240, _edit.Clock.FontSize, " px", value =>
+        Slider(typography, T("typography.clockSize"), null, 16, 240, _edit.Clock.FontSize, " px", value =>
         {
             _edit.Clock.FontSize = Math.Round(value);
             Changed();
         });
 
-        Combo(typography, "Clock weight", null, FontWeights, _edit.Clock.FontWeight, DescribeWeight, value =>
+        Combo(typography, T("typography.clockWeight"), null, FontWeights, _edit.Clock.FontWeight, DescribeWeight, value =>
         {
             _edit.Clock.FontWeight = value;
             Changed();
         });
 
-        ColorRow(typography, "Clock colour", null, _edit.Clock.Color, value =>
+        ColorRow(typography, T("typography.clockColour"), null, _edit.Clock.Color, value =>
         {
             _edit.Clock.Color = value;
             Changed();
         });
 
-        Combo(typography, "Clock alignment", "Where the time sits inside the card. The card keeps its fixed width, so the digits stay put.", Enum.GetValues<ClockTextAlignment>(), _edit.Clock.Alignment, EnumDisplay.Describe, value =>
+        Combo(typography, T("typography.clockAlignment"), T("typography.clockAlignment.hint"), Enum.GetValues<ClockTextAlignment>(), _edit.Clock.Alignment, value => EnumDisplay.Describe(value, _language), value =>
         {
             _edit.Clock.Alignment = value;
             Changed();
         });
 
-        FontRow(typography, "Persian date font", null, _edit.Dates.Persian.FontFamily, value =>
+        FontRow(typography, T("typography.persianFont"), null, _edit.Dates.Persian.FontFamily, value =>
         {
             _edit.Dates.Persian.FontFamily = value;
             Changed();
         });
 
-        Slider(typography, "Persian date size", null, 8, 80, _edit.Dates.Persian.FontSize, " px", value =>
+        Slider(typography, T("typography.persianSize"), null, 8, 80, _edit.Dates.Persian.FontSize, " px", value =>
         {
             _edit.Dates.Persian.FontSize = Math.Round(value);
             Changed();
         });
 
-        Combo(typography, "Persian date weight", null, FontWeights, _edit.Dates.Persian.FontWeight, DescribeWeight, value =>
+        Combo(typography, T("typography.persianWeight"), null, FontWeights, _edit.Dates.Persian.FontWeight, DescribeWeight, value =>
         {
             _edit.Dates.Persian.FontWeight = value;
             Changed();
         });
 
-        ColorRow(typography, "Persian date colour", null, _edit.Dates.Persian.Color, value =>
+        ColorRow(typography, T("typography.persianColour"), null, _edit.Dates.Persian.Color, value =>
         {
             _edit.Dates.Persian.Color = value;
             Changed();
         });
 
-        FontRow(typography, "Gregorian date font", null, _edit.Dates.Gregorian.FontFamily, value =>
+        FontRow(typography, T("typography.gregorianFont"), null, _edit.Dates.Gregorian.FontFamily, value =>
         {
             _edit.Dates.Gregorian.FontFamily = value;
             Changed();
         });
 
-        Slider(typography, "Gregorian date size", null, 8, 80, _edit.Dates.Gregorian.FontSize, " px", value =>
+        Slider(typography, T("typography.gregorianSize"), null, 8, 80, _edit.Dates.Gregorian.FontSize, " px", value =>
         {
             _edit.Dates.Gregorian.FontSize = Math.Round(value);
             Changed();
         });
 
-        Combo(typography, "Gregorian date weight", null, FontWeights, _edit.Dates.Gregorian.FontWeight, DescribeWeight, value =>
+        Combo(typography, T("typography.gregorianWeight"), null, FontWeights, _edit.Dates.Gregorian.FontWeight, DescribeWeight, value =>
         {
             _edit.Dates.Gregorian.FontWeight = value;
             Changed();
         });
 
-        ColorRow(typography, "Gregorian date colour", null, _edit.Dates.Gregorian.Color, value =>
+        ColorRow(typography, T("typography.gregorianColour"), null, _edit.Dates.Gregorian.Color, value =>
         {
             _edit.Dates.Gregorian.Color = value;
             Changed();
         });
 
-        CardPanel layout = Section(page, "Layout");
-        Slider(layout, "Padding", "Space between the text and the card edge.", 0, 120, _edit.Appearance.Padding, " px", value =>
+        CardPanel layout = Section(page, T("section.layout"));
+        Slider(layout, T("layout.padding"), T("layout.padding.hint"), 0, 120, _edit.Appearance.Padding, " px", value =>
         {
             _edit.Appearance.Padding = (int)Math.Round(value);
             Changed();
         });
 
-        Slider(layout, "Line spacing", "Vertical gap between the time and the dates.", 0, 60, _edit.Appearance.LineGap, " px", value =>
+        Slider(layout, T("layout.lineSpacing"), T("layout.lineSpacing.hint"), 0, 60, _edit.Appearance.LineGap, " px", value =>
         {
             _edit.Appearance.LineGap = Math.Round(value);
             Changed();
         });
 
-        Slider(layout, "Corner radius", "0 gives a square card.", 0, 80, _edit.Appearance.CornerRadius, " px", value =>
+        Slider(layout, T("layout.cornerRadius"), T("layout.cornerRadius.hint"), 0, 80, _edit.Appearance.CornerRadius, " px", value =>
         {
             _edit.Appearance.CornerRadius = (int)Math.Round(value);
             Changed();
         });
 
-        Check(layout, "Show border", null, _edit.Appearance.ShowBorder, value =>
+        Check(layout, T("layout.showBorder"), null, _edit.Appearance.ShowBorder, value =>
         {
             _edit.Appearance.ShowBorder = value;
             Changed();
         });
 
-        ColorRow(layout, "Border colour", null, _edit.Appearance.BorderColor, value =>
+        ColorRow(layout, T("layout.borderColour"), null, _edit.Appearance.BorderColor, value =>
         {
             _edit.Appearance.BorderColor = value;
             Changed();
         });
 
-        Combo(layout, "Text style", "Outline is the most legible over bright video.", Enum.GetValues<TextStyle>(), _edit.Appearance.TextStyle, EnumDisplay.Describe, value =>
+        Combo(layout, T("layout.textStyle"), T("layout.textStyle.hint"), Enum.GetValues<TextStyle>(), _edit.Appearance.TextStyle, value => EnumDisplay.Describe(value, _language), value =>
         {
             _edit.Appearance.TextStyle = value;
             Changed();
         });
 
-        CardPanel shadows = Section(page, "Shadows");
-        Paragraph(shadows, "The text shadow sits behind the letters and is drawn when the text style is Soft shadow. The card shadow sits behind the card itself; anything above 0 grows the window a little so the shadow has room outside it.");
+        CardPanel shadows = Section(page, T("section.shadows"));
+        Paragraph(shadows, T("shadows.paragraph"));
 
-        Slider(shadows, "Text shadow opacity", "Strength of the shadow behind the text.", 0, 100, _edit.Appearance.ShadowOpacity, "%", value =>
+        Slider(shadows, T("shadows.textOpacity"), T("shadows.textOpacity.hint"), 0, 100, _edit.Appearance.ShadowOpacity, "%", value =>
         {
             _edit.Appearance.ShadowOpacity = (int)Math.Round(value);
             Changed();
         });
 
-        Slider(shadows, "Card shadow", "Strength of the soft shadow behind the card. 0 leaves the card flat.", 0, 100, _edit.Appearance.CardShadow, "%", value =>
+        Slider(shadows, T("shadows.card"), T("shadows.card.hint"), 0, 100, _edit.Appearance.CardShadow, "%", value =>
         {
             _edit.Appearance.CardShadow = (int)Math.Round(value);
             Changed();
@@ -1312,79 +1339,79 @@ public sealed class SettingsWindow : Form
     private StackPanel BuildDateTimePage()
     {
         string today = $"{ClockTextFormatter.FormatPersianDate(DateTime.Now, new PersianDateSettings())}  /  {ClockTextFormatter.FormatGregorianDate(DateTime.Now, new GregorianDateSettings())}";
-        StackPanel page = NewPage(DateTimePage, $"Both dates come from the Windows clock. Persian dates use the Solar Hijri (Jalali) calendar. Today is {today}.");
+        StackPanel page = NewPage(T("page.datetime.title"), F("page.datetime.description", today));
 
-        CardPanel time = Section(page, "Time");
-        Combo(time, "Format", null, HourFormats, _edit.Clock.Use24Hour, value => value ? "24-hour — 17:05" : "12-hour — 5:05 PM", value =>
+        CardPanel time = Section(page, T("section.time"));
+        Combo(time, T("datetime.format"), null, HourFormats, _edit.Clock.Use24Hour, value => value ? T("datetime.format.hour24") : T("datetime.format.hour12"), value =>
         {
             _edit.Clock.Use24Hour = value;
             Changed();
         });
 
-        Check(time, "Show seconds", "With seconds hidden the clock redraws once a minute instead of once a second.", _edit.Clock.ShowSeconds, value =>
+        Check(time, T("datetime.showSeconds"), T("datetime.showSeconds.hint"), _edit.Clock.ShowSeconds, value =>
         {
             _edit.Clock.ShowSeconds = value;
             Changed();
         });
 
-        Check(time, "Blink the separators", "Blinks on the second, which forces a redraw every second even without seconds shown.", _edit.Clock.ColonBlink, value =>
+        Check(time, T("datetime.colonBlink"), T("datetime.colonBlink.hint"), _edit.Clock.ColonBlink, value =>
         {
             _edit.Clock.ColonBlink = value;
             Changed();
         });
 
-        Combo(time, "AM / PM marker", "Only used in 12-hour mode.", Enum.GetValues<TimeDesignatorMode>(), _edit.Clock.Designator, EnumDisplay.Describe, value =>
+        Combo(time, T("datetime.designator"), T("datetime.designator.hint"), Enum.GetValues<TimeDesignatorMode>(), _edit.Clock.Designator, value => EnumDisplay.Describe(value, _language), value =>
         {
             _edit.Clock.Designator = value;
             Changed();
         });
 
-        Combo(time, "Clock digits", null, Enum.GetValues<NumeralSystem>(), _edit.Clock.Numerals, EnumDisplay.Describe, value =>
+        Combo(time, T("datetime.clockDigits"), null, Enum.GetValues<NumeralSystem>(), _edit.Clock.Numerals, value => EnumDisplay.Describe(value, _language), value =>
         {
             _edit.Clock.Numerals = value;
             Changed();
         });
 
-        CardPanel persian = Section(page, "Persian (Solar Hijri) date");
-        Check(persian, "Show the Persian date", null, _edit.Dates.Persian.Visible, value =>
+        CardPanel persian = Section(page, T("section.persianDate"));
+        Check(persian, T("persian.show"), null, _edit.Dates.Persian.Visible, value =>
         {
             _edit.Dates.Persian.Visible = value;
             Changed();
         });
 
-        Combo(persian, "Format", null, Enum.GetValues<PersianDateFormat>(), _edit.Dates.Persian.Format, EnumDisplay.Describe, value =>
+        Combo(persian, T("persian.format"), null, Enum.GetValues<PersianDateFormat>(), _edit.Dates.Persian.Format, value => EnumDisplay.Describe(value, _language), value =>
         {
             _edit.Dates.Persian.Format = value;
             Changed();
         });
 
-        Combo(persian, "Language", "The weekday and month names are always Persian; this chooses which digits the date uses.", Enum.GetValues<NumeralSystem>(), _edit.Dates.Persian.Numerals, EnumDisplay.Describe, value =>
+        Combo(persian, T("persian.language"), T("persian.language.hint"), Enum.GetValues<NumeralSystem>(), _edit.Dates.Persian.Numerals, value => EnumDisplay.Describe(value, _language), value =>
         {
             _edit.Dates.Persian.Numerals = value;
             Changed();
         });
 
-        CardPanel gregorian = Section(page, "Gregorian date");
-        Check(gregorian, "Show the Gregorian date", null, _edit.Dates.Gregorian.Visible, value =>
+        CardPanel gregorian = Section(page, T("section.gregorianDate"));
+        Check(gregorian, T("gregorian.show"), null, _edit.Dates.Gregorian.Visible, value =>
         {
             _edit.Dates.Gregorian.Visible = value;
             Changed();
         });
 
-        Combo(gregorian, "Format", null, Enum.GetValues<GregorianDateFormat>(), _edit.Dates.Gregorian.Format, EnumDisplay.Describe, value =>
+        Combo(gregorian, T("gregorian.format"), null, Enum.GetValues<GregorianDateFormat>(), _edit.Dates.Gregorian.Format, value => EnumDisplay.Describe(value, _language), value =>
         {
             _edit.Dates.Gregorian.Format = value;
             Changed();
         });
 
-        Combo(gregorian, "Language", "The weekday and month names are always English; this chooses which digits the date uses.", Enum.GetValues<NumeralSystem>(), _edit.Dates.Gregorian.Numerals, EnumDisplay.Describe, value =>
+        Combo(gregorian, T("gregorian.language"), T("gregorian.language.hint"), Enum.GetValues<NumeralSystem>(), _edit.Dates.Gregorian.Numerals, value => EnumDisplay.Describe(value, _language), value =>
         {
             _edit.Dates.Gregorian.Numerals = value;
             Changed();
         });
 
-        CardPanel order = Section(page, "Order");
-        Combo(order, "Line order", null, Enum.GetValues<StackOrder>(), _edit.Dates.Order, EnumDisplay.Describe, value =>
+        CardPanel order = Section(page, T("section.order"));
+        Combo(order, T("datetime.order"), null, Enum.GetValues<StackOrder>(), _edit.Dates.Order, value => EnumDisplay.Describe(value, _language), value =>
         {
             _edit.Dates.Order = value;
             Changed();
@@ -1395,15 +1422,15 @@ public sealed class SettingsWindow : Form
 
     private StackPanel BuildDisplaysPage()
     {
-        StackPanel page = NewPage(DisplaysPage, "Which display the clock lives on, and where. The remembered display and position survive restarts, resolution changes and unplugging the screen.");
+        StackPanel page = NewPage(T("page.displays.title"), T("page.displays.description"));
 
         List<MonitorInfo> monitors = MonitorService.GetMonitors();
-        CardPanel section = Section(page, "Monitor");
+        CardPanel section = Section(page, T("section.monitor"));
 
         var choices = new List<MonitorChoice>
         {
-            new(MonitorTarget.Automatic, null, "Remember position (recommended)"),
-            new(MonitorTarget.Primary, null, "Primary display"),
+            new(MonitorTarget.Automatic, null, T("displays.choice.automatic")),
+            new(MonitorTarget.Primary, null, T("displays.choice.primary")),
         };
 
         choices.AddRange(monitors.Select(monitor => new MonitorChoice(MonitorTarget.Specific, monitor.DeviceName, monitor.DisplayCaption)));
@@ -1412,7 +1439,7 @@ public sealed class SettingsWindow : Form
             ? choices.FirstOrDefault(choice => string.Equals(choice.DeviceName, _edit.Monitor.TargetDeviceName, StringComparison.OrdinalIgnoreCase)) ?? choices[0]
             : choices.FirstOrDefault(choice => choice.Target == _edit.Monitor.Target) ?? choices[0];
 
-        Combo(section, "Place the clock on", "Automatic keeps the clock on whichever display you drag it to, even across restarts.", choices, selected, choice => choice.Caption, choice =>
+        Combo(section, T("displays.placeOn"), T("displays.placeOn.hint"), choices, selected, choice => choice.Caption, choice =>
         {
             _edit.Monitor.Target = choice.Target;
             if (choice.Target == MonitorTarget.Specific)
@@ -1426,45 +1453,56 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        CardPanel detected = Section(page, "Detected displays");
+        CardPanel detected = Section(page, T("section.detectedDisplays"));
         foreach (MonitorInfo monitor in monitors)
         {
             Paragraph(
                 detected,
-                $"{monitor.Ordinal}. {monitor.FriendlyName} — {monitor.Bounds.Width}×{monitor.Bounds.Height} at {Math.Round(monitor.Scale * 100)}% scale, " +
-                $"work area {monitor.WorkArea.Left},{monitor.WorkArea.Top} → {monitor.WorkArea.Right},{monitor.WorkArea.Bottom}" +
-                (string.Equals(monitor.DeviceName, _edit.Monitor.TargetDeviceName, StringComparison.OrdinalIgnoreCase) ? "  (used now)" : string.Empty));
+                F(
+                    "displays.detected",
+                    monitor.Ordinal,
+                    monitor.FriendlyName,
+                    monitor.Bounds.Width,
+                    monitor.Bounds.Height,
+                    Math.Round(monitor.Scale * 100),
+                    monitor.WorkArea.Left,
+                    monitor.WorkArea.Top,
+                    monitor.WorkArea.Right,
+                    monitor.WorkArea.Bottom)
+                + (string.Equals(monitor.DeviceName, _edit.Monitor.TargetDeviceName, StringComparison.OrdinalIgnoreCase)
+                    ? "  " + T("displays.usedNow")
+                    : string.Empty));
         }
 
-        CardPanel defaults = Section(page, "First placement");
-        Paragraph(defaults, "Used for a display the clock has not been positioned on yet. The clock appears near the upper-right corner of that display.");
-        Slider(defaults, "Margin from the right edge", null, 0, 400, _edit.Monitor.DefaultMarginRight, " px", value =>
+        CardPanel defaults = Section(page, T("section.firstPlacement"));
+        Paragraph(defaults, T("displays.firstPlacement.paragraph"));
+        Slider(defaults, T("displays.marginRight"), null, 0, 400, _edit.Monitor.DefaultMarginRight, " px", value =>
         {
             _edit.Monitor.DefaultMarginRight = (int)Math.Round(value);
             Changed();
         });
 
-        Slider(defaults, "Margin from the top edge", null, 0, 400, _edit.Monitor.DefaultMarginTop, " px", value =>
+        Slider(defaults, T("displays.marginTop"), null, 0, 400, _edit.Monitor.DefaultMarginTop, " px", value =>
         {
             _edit.Monitor.DefaultMarginTop = (int)Math.Round(value);
             Changed();
         });
 
-        Check(defaults, "Keep the clock fully on screen", "Stops the clock ending up outside the work area after a resolution change.", _edit.Monitor.KeepOnScreen, value =>
+        Check(defaults, T("displays.keepOnScreen"), T("displays.keepOnScreen.hint"), _edit.Monitor.KeepOnScreen, value =>
         {
             _edit.Monitor.KeepOnScreen = value;
             Changed();
         });
 
-        CardPanel actions = Section(page, "Actions");
-        Action(actions, "Move to the default corner", () =>
+        CardPanel actions = Section(page, T("section.actions"));
+        Action(actions, T("displays.moveDefault"), () =>
         {
             _edit.Monitor.X = null;
             _edit.Monitor.Y = null;
             Changed();
         });
 
-        Action(actions, "Forget the saved display", () =>
+        Action(actions, T("displays.forgetSaved"), () =>
         {
             _edit.Monitor.X = null;
             _edit.Monitor.Y = null;
@@ -1480,10 +1518,10 @@ public sealed class SettingsWindow : Form
 
     private StackPanel BuildBehaviourPage()
     {
-        StackPanel page = NewPage(BehaviourPage, "Hiding the clock while a chosen application is in front is handy for fullscreen video: the clock returns as soon as you switch back.");
+        StackPanel page = NewPage(T("page.behaviour.title"), T("page.behaviour.description"));
 
-        CardPanel autoHide = Section(page, "Automatic hiding");
-        Check(autoHide, "Hide the clock while these applications are in front", null, _edit.Window.AutoHideEnabled, value =>
+        CardPanel autoHide = Section(page, T("section.autoHide"));
+        Check(autoHide, T("behaviour.autoHide"), null, _edit.Window.AutoHideEnabled, value =>
         {
             _edit.Window.AutoHideEnabled = value;
             Changed();
@@ -1516,7 +1554,7 @@ public sealed class SettingsWindow : Form
             BorderStyle = BorderStyle.FixedSingle,
         };
 
-        var add = MakeButton("Add", 78);
+        var add = MakeButton(T("behaviour.add"), 78);
         add.Height = Px(28);
 
         var entryRow = new Panel
@@ -1531,7 +1569,7 @@ public sealed class SettingsWindow : Form
         entryRow.Controls.Add(entry);
         entryRow.Controls.Add(add);
 
-        var remove = MakeButton("Remove", 120);
+        var remove = MakeButton(T("behaviour.remove"), 120);
         remove.Height = Px(28);
 
         add.Click += (_, _) =>
@@ -1561,28 +1599,28 @@ public sealed class SettingsWindow : Form
         };
 
         StackPanel controls = Column(width, Px(6), entryRow, list, remove);
-        Row(autoHide, "Hidden for these applications", "Process name without .exe: vlc, mpv, chrome, PotPlayerMini64.", controls);
+        Row(autoHide, T("behaviour.hiddenFor"), T("behaviour.hiddenFor.hint"), controls);
 
-        Slider(autoHide, "Wait before showing again", "Gives a fullscreen player time to settle after you switch away.", 0, 10, _edit.Window.AutoHideDelaySeconds, " s", value =>
+        Slider(autoHide, T("behaviour.wait"), T("behaviour.wait.hint"), 0, 10, _edit.Window.AutoHideDelaySeconds, " s", value =>
         {
             _edit.Window.AutoHideDelaySeconds = (int)Math.Round(value);
             Changed();
         });
 
-        Paragraph(autoHide, "Running applications: " + string.Join(", ", RunningProcessNames().Take(14)) + "…");
+        Paragraph(autoHide, F("behaviour.running", string.Join(", ", RunningProcessNames().Take(14))));
 
         return page;
     }
 
     private StackPanel BuildShortcutsPage()
     {
-        StackPanel page = NewPage(ShortcutsPage, "Global shortcuts work even while another application has focus. A combination Windows or another program already owns is reported rather than silently ignored.");
+        StackPanel page = NewPage(T("page.shortcuts.title"), T("page.shortcuts.description"));
 
-        CardPanel section = Section(page, "Global shortcuts");
-        AddHotkey(section, "Show or hide the clock", _edit.Hotkeys.ShowHide);
-        AddHotkey(section, "Turn click-through on or off", _edit.Hotkeys.ToggleClickThrough);
-        AddHotkey(section, "Open settings", _edit.Hotkeys.OpenSettings);
-        Paragraph(section, "Click a shortcut box and press the combination you want. Escape or Delete clears it.");
+        CardPanel section = Section(page, T("section.globalShortcuts"));
+        AddHotkey(section, T("shortcuts.showHide"), _edit.Hotkeys.ShowHide);
+        AddHotkey(section, T("shortcuts.toggleClickThrough"), _edit.Hotkeys.ToggleClickThrough);
+        AddHotkey(section, T("shortcuts.openSettings"), _edit.Hotkeys.OpenSettings);
+        Paragraph(section, T("shortcuts.hint"));
         return page;
     }
 
@@ -1595,10 +1633,13 @@ public sealed class SettingsWindow : Form
         };
 
         Label warning = TextBlock(string.Empty, Theme.Small, WarningColor, card.InnerWidth);
-        warning.Height = MeasureTextHeight(
-            "That shortcut needs Ctrl, Alt, Shift or Win together with a key.",
-            card.InnerWidth,
-            Theme.Small);
+
+        // Tall enough for either warning in this language: both appear in the
+        // same label, and a longer translation must not be clipped.
+        string modifierWarning = T("shortcuts.warning.modifier");
+        warning.Height = Math.Max(
+            MeasureTextHeight(modifierWarning, card.InnerWidth, Theme.Small),
+            MeasureTextHeight(T("shortcuts.warning.taken"), card.InnerWidth, Theme.Small));
 
         box.HotkeyEntered += (modifiers, key) =>
         {
@@ -1609,11 +1650,11 @@ public sealed class SettingsWindow : Form
 
             if (key != 0 && !HotkeyText.IsUsableCombination(modifiers, key))
             {
-                warning.Text = "That shortcut needs Ctrl, Alt, Shift or Win together with a key.";
+                warning.Text = modifierWarning;
             }
             else if (key != 0 && !HotkeyManager.IsCombinationAvailable(modifiers, key))
             {
-                warning.Text = "Windows or another application already uses that combination.";
+                warning.Text = T("shortcuts.warning.taken");
             }
             else
             {
@@ -1629,72 +1670,73 @@ public sealed class SettingsWindow : Form
 
     private StackPanel BuildStartupPage()
     {
-        StackPanel page = NewPage(StartupPage, "Start the clock automatically when you sign in. No administrator rights are needed: registration uses the per-user Windows startup key, which Task Manager's Startup tab also lists.");
+        StackPanel page = NewPage(T("page.startup.title"), T("page.startup.description"));
 
-        CardPanel startup = Section(page, "Windows startup");
+        CardPanel startup = Section(page, T("section.windowsStartup"));
 
         if (_environment.RunAtLoginSupported)
         {
             bool registered = SafeGetRunAtLogin();
-            Check(startup, "Start Desktop Clock when I sign in", $"Registers \"{_environment.ExecutablePath}\" for this Windows account only.", _edit.Startup.RunAtWindowsStartup, value =>
+            Check(startup, T("startup.runAtLogin"), F("startup.runAtLogin.hint", _environment.ExecutablePath), _edit.Startup.RunAtWindowsStartup, value =>
             {
                 _edit.Startup.RunAtWindowsStartup = value;
                 Changed();
             });
 
-            Paragraph(startup, registered
-                ? "Windows currently has Desktop Clock registered to start automatically."
-                : "Windows does not currently start Desktop Clock automatically.");
+            Paragraph(startup, registered ? T("startup.registered") : T("startup.notRegistered"));
         }
         else
         {
-            Paragraph(startup, "Startup registration is disabled in portable mode. Put a shortcut to DesktopClock.exe in your Startup folder instead.", warning: true);
+            Paragraph(startup, T("startup.portable"), warning: true);
         }
 
-        Slider(startup, "Delay after sign-in", "Lets Explorer finish loading so the clock appears without a flash.", 0, 30, _edit.Startup.StartupDelaySeconds, " s", value =>
+        Slider(startup, T("startup.delay"), T("startup.delay.hint"), 0, 30, _edit.Startup.StartupDelaySeconds, " s", value =>
         {
             _edit.Startup.StartupDelaySeconds = (int)Math.Round(value);
             Changed();
         });
 
-        CardPanel mode = Section(page, "Mode and files");
+        CardPanel mode = Section(page, T("section.modeAndFiles"));
         Paragraph(mode, _environment.IsPortable
-            ? $"Portable mode is active. Settings, log and presets are kept in {_environment.DataDirectory}."
-            : $"Standard mode. Settings, log and presets are kept in {_environment.DataDirectory}. To switch to portable mode, create an empty file named portable.txt next to the executable.");
+            ? F("startup.mode.portable", _environment.DataDirectory)
+            : F("startup.mode.standard", _environment.DataDirectory));
 
-        Action(mode, "Open settings folder", () => OpenFolder(_environment.DataDirectory));
+        Action(mode, T("startup.openFolder"), () => OpenFolder(_environment.DataDirectory));
 
-        CardPanel transfer = Section(page, "Backup and transfer");
-        Paragraph(transfer, "Export writes a readable JSON file with every setting. Import reads one back, after checking it.");
-        Action(transfer, "Export settings…", ExportSettings);
-        Action(transfer, "Import settings…", ImportSettings);
+        CardPanel transfer = Section(page, T("section.backupAndTransfer"));
+        Paragraph(transfer, T("startup.transfer.paragraph"));
+        Action(transfer, T("startup.export"), ExportSettings);
+        Action(transfer, T("startup.import"), ImportSettings);
 
         return page;
     }
 
     private StackPanel BuildAboutPage()
     {
-        StackPanel page = NewPage("Desktop Clock", "A minimal, native clock for Windows 11, made to sit on a second monitor while video plays fullscreen.");
+        StackPanel page = NewPage(T("page.about.title"), T("page.about.description"));
 
-        CardPanel version = Section(page, "Version");
-        Paragraph(version, $"Version {_environment.ApplicationVersion}");
-        Paragraph(version, (_environment.IsPortable ? "Portable mode. " : "Standard mode. ") + $"Settings and log: {_environment.DataDirectory}");
+        CardPanel version = Section(page, T("section.version"));
+        Paragraph(version, F("about.version", _environment.ApplicationVersion));
+        Paragraph(
+            version,
+            (_environment.IsPortable ? T("about.mode.portable") : T("about.mode.standard"))
+            + F("about.settingsAt", _environment.DataDirectory));
 
-        CardPanel cost = Section(page, "What it costs");
-        Paragraph(cost, "The clock renders into a single ARGB bitmap and repaints only when the drawn text actually changes: once a minute with seconds hidden, once a second with seconds shown, and not at all while the clock is hidden. There are no background threads, no network access and no telemetry.");
+        CardPanel cost = Section(page, T("section.cost"));
+        Paragraph(cost, T("about.cost"));
 
-        CardPanel calendar = Section(page, "Calendar accuracy");
-        Paragraph(calendar, "Persian dates use the Solar Hijri leap-year rule with its irregular 33-year cycles (the Borkowski / Jalaali algorithm). The supported range is 1799 to 2254, and the automated tests check it against reference dates on every build. It agrees with the browser's Persian calendar on every day of that range except two 22nd-23rd century years (see Known limitations, §4a).");
+        CardPanel calendar = Section(page, T("section.calendarAccuracy"));
+        Paragraph(calendar, T("about.calendar"));
 
-        CardPanel diagnostics = Section(page, "Diagnostics");
-        Action(diagnostics, "Open log folder", () => OpenFolder(_environment.DataDirectory));
+        CardPanel diagnostics = Section(page, T("section.diagnostics"));
+        Action(diagnostics, T("about.openLog"), () => OpenFolder(_environment.DataDirectory));
 
-        Action(diagnostics, "Restore all defaults", () =>
+        Action(diagnostics, T("about.restore"), () =>
         {
             if (MessageBox.Show(
                     this,
-                    "Reset every setting to its default? Your saved appearance presets are kept.",
-                    "Restore defaults",
+                    T("about.restore.confirm"),
+                    T("about.restore.title"),
                     MessageBoxButtons.OKCancel,
                     MessageBoxIcon.Question) != DialogResult.OK)
             {
@@ -1725,7 +1767,7 @@ public sealed class SettingsWindow : Form
         Applied?.Invoke(_live);
         if (_statusText is not null)
         {
-            _statusText.Text = "Saved at " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ".";
+            _statusText.Text = F("footer.saved", DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture));
         }
     }
 
@@ -1742,9 +1784,9 @@ public sealed class SettingsWindow : Form
     {
         using var dialog = new SaveFileDialog
         {
-            Title = "Export settings",
-            FileName = "desktopclock-settings.json",
-            Filter = "JSON settings (*.json)|*.json|All files (*.*)|*.*",
+            Title = T("dialog.export.title"),
+            FileName = T("dialog.export.fileName"),
+            Filter = T("dialog.export.filter"),
             AddExtension = true,
         };
 
@@ -1758,13 +1800,13 @@ public sealed class SettingsWindow : Form
             _store.Export(_edit, dialog.FileName);
             if (_statusText is not null)
             {
-                _statusText.Text = $"Exported to {dialog.FileName}";
+                _statusText.Text = F("footer.exported", dialog.FileName);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _log.Error($"Export to {dialog.FileName} failed.", ex);
-            MessageBox.Show(this, $"The file could not be written.\n\n{ex.Message}", "Export failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, F("dialog.export.failed", ex.Message), T("dialog.export.failed.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -1772,8 +1814,8 @@ public sealed class SettingsWindow : Form
     {
         using var dialog = new OpenFileDialog
         {
-            Title = "Import settings",
-            Filter = "JSON settings (*.json)|*.json|All files (*.*)|*.*",
+            Title = T("dialog.import.title"),
+            Filter = T("dialog.import.filter"),
             CheckFileExists = true,
         };
 
@@ -1785,7 +1827,7 @@ public sealed class SettingsWindow : Form
         var imported = _store.Import(dialog.FileName, out string? error, out IReadOnlyList<string> notes);
         if (imported is null)
         {
-            MessageBox.Show(this, $"That file is not a valid settings file.\n\n{error}", "Import failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, F("dialog.import.invalid", error ?? string.Empty), T("dialog.import.failed.title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
@@ -1793,9 +1835,9 @@ public sealed class SettingsWindow : Form
         Changed();
 
         string summary = notes.Count == 0
-            ? "Settings imported."
-            : "Settings imported with repairs:\n\n" + string.Join('\n', notes.Take(6));
-        MessageBox.Show(this, summary, "Import", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ? T("dialog.import.done")
+            : F("dialog.import.repairs", string.Join('\n', notes.Take(6)));
+        MessageBox.Show(this, summary, T("dialog.import.summary"), MessageBoxButtons.OK, MessageBoxIcon.Information);
         ReloadPage(StartupPage);
     }
 
@@ -1850,13 +1892,25 @@ public sealed class SettingsWindow : Form
         return names;
     }
 
-    private static string DescribeWeight(int value) => value switch
+    private string DescribeWeight(int value) => value switch
     {
-        <= 350 => "Light (300)",
-        <= 450 => "Regular (400)",
-        <= 650 => "Semi-bold (600)",
-        <= 750 => "Bold (700)",
-        _ => "Extra-bold (800)",
+        <= 350 => T("weight.light"),
+        <= 450 => T("weight.regular"),
+        <= 650 => T("weight.semiBold"),
+        <= 750 => T("weight.bold"),
+        _ => T("weight.extraBold"),
+    };
+
+    /// <summary>
+    /// A preset's name as the user sees it: the three built-in presets are
+    /// translated, and a name someone chose stays as it was written.
+    /// </summary>
+    private string PresetCaption(string name) => name switch
+    {
+        DefaultSettings.MinimalPresetName => T("preset.minimal"),
+        DefaultSettings.ClassicPresetName => T("preset.classic"),
+        DefaultSettings.CinemaPresetName => T("preset.cinema"),
+        _ => name,
     };
 
     /// <summary>Height needed to wrap a label at a given width.</summary>

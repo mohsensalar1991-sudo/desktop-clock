@@ -1,83 +1,90 @@
+using DesktopClock.Core.Localization;
+
 namespace DesktopClock.Core.Formatting;
 
 /// <summary>
 /// Caption text for the enum values that appear in combo boxes, so the settings
 /// window needs no resource dictionary and the wording stays in one place.
 /// </summary>
+/// <remarks>
+/// Every caption is a key in <see cref="Strings"/>: the same combo box shows
+/// English or Persian by passing the language, with no condition at the call
+/// site. The language is optional so a caller with no opinion gets English.
+/// </remarks>
 public static class EnumDisplay
 {
-    public static string Describe(Settings.PersianDateFormat value) => value switch
+    public static string Describe(Settings.PersianDateFormat value, Language language = Language.English) => value switch
     {
-        Settings.PersianDateFormat.WeekdayDayMonthYear => "Weekday, day month year — پنجشنبه، ۲۶ آذر ۱۴۰۵",
-        Settings.PersianDateFormat.DayMonthYear => "Day month year — ۲۶ آذر ۱۴۰۵",
-        Settings.PersianDateFormat.DayMonth => "Day and month — ۲۶ آذر",
-        Settings.PersianDateFormat.Numeric => "Numeric — ۱۴۰۵/۰۹/۲۶",
+        Settings.PersianDateFormat.WeekdayDayMonthYear => Strings.Get(language, "enum.persianFormat.weekdayDayMonthYear"),
+        Settings.PersianDateFormat.DayMonthYear => Strings.Get(language, "enum.persianFormat.dayMonthYear"),
+        Settings.PersianDateFormat.DayMonth => Strings.Get(language, "enum.persianFormat.dayMonth"),
+        Settings.PersianDateFormat.Numeric => Strings.Get(language, "enum.persianFormat.numeric"),
         _ => value.ToString(),
     };
 
-    public static string Describe(Settings.GregorianDateFormat value) => value switch
+    public static string Describe(Settings.GregorianDateFormat value, Language language = Language.English) => value switch
     {
-        Settings.GregorianDateFormat.WeekdayMonthDayYear => "Weekday, month day, year — Thursday, December 17, 2026",
-        Settings.GregorianDateFormat.MonthDayYear => "Month day, year — December 17, 2026",
-        Settings.GregorianDateFormat.DayMonthWeekday => "Weekday, month day — Thursday, December 17",
-        Settings.GregorianDateFormat.DayMonth => "Month and day — December 17",
-        Settings.GregorianDateFormat.Numeric => "Numeric — 12/17/2026",
-        Settings.GregorianDateFormat.Iso => "ISO 8601 — 2026-12-17",
+        Settings.GregorianDateFormat.WeekdayMonthDayYear => Strings.Get(language, "enum.gregorianFormat.weekdayMonthDayYear"),
+        Settings.GregorianDateFormat.MonthDayYear => Strings.Get(language, "enum.gregorianFormat.monthDayYear"),
+        Settings.GregorianDateFormat.DayMonthWeekday => Strings.Get(language, "enum.gregorianFormat.dayMonthWeekday"),
+        Settings.GregorianDateFormat.DayMonth => Strings.Get(language, "enum.gregorianFormat.dayMonth"),
+        Settings.GregorianDateFormat.Numeric => Strings.Get(language, "enum.gregorianFormat.numeric"),
+        Settings.GregorianDateFormat.Iso => Strings.Get(language, "enum.gregorianFormat.iso"),
         _ => value.ToString(),
     };
 
-    public static string Describe(Settings.TimeDesignatorMode value) => value switch
+    public static string Describe(Settings.TimeDesignatorMode value, Language language = Language.English) => value switch
     {
-        Settings.TimeDesignatorMode.None => "None",
-        Settings.TimeDesignatorMode.Latin => "AM / PM",
-        Settings.TimeDesignatorMode.Persian => "ق.ظ / ب.ظ",
+        Settings.TimeDesignatorMode.None => Strings.Get(language, "enum.designator.none"),
+        Settings.TimeDesignatorMode.Latin => Strings.Get(language, "enum.designator.latin"),
+        Settings.TimeDesignatorMode.Persian => Strings.Get(language, "enum.designator.persian"),
         _ => value.ToString(),
     };
 
-    public static string Describe(NumeralSystem value) => value switch
+    public static string Describe(NumeralSystem value, Language language = Language.English) => value switch
     {
-        NumeralSystem.Latin => "English — 0123456789",
-        NumeralSystem.Persian => "Persian — ۰۱۲۳۴۵۶۷۸۹",
+        NumeralSystem.Latin => Strings.Get(language, "enum.numerals.english"),
+        NumeralSystem.Persian => Strings.Get(language, "enum.numerals.persian"),
         _ => value.ToString(),
     };
 
-    public static string Describe(Settings.BackgroundMode value) => value switch
+    public static string Describe(Settings.BackgroundMode value, Language language = Language.English) => value switch
     {
-        Settings.BackgroundMode.Transparent => "Transparent",
-        Settings.BackgroundMode.Solid => "Solid",
-        Settings.BackgroundMode.SemiTransparent => "Semi-transparent",
+        Settings.BackgroundMode.Transparent => Strings.Get(language, "enum.background.transparent"),
+        Settings.BackgroundMode.Solid => Strings.Get(language, "enum.background.solid"),
+        Settings.BackgroundMode.SemiTransparent => Strings.Get(language, "enum.background.semiTransparent"),
         _ => value.ToString(),
     };
 
-    public static string Describe(Settings.TextStyle value) => value switch
+    public static string Describe(Settings.TextStyle value, Language language = Language.English) => value switch
     {
-        Settings.TextStyle.Normal => "Plain",
-        Settings.TextStyle.Outline => "Outline (best over bright video)",
-        Settings.TextStyle.Shadow => "Soft shadow",
+        Settings.TextStyle.Normal => Strings.Get(language, "enum.textStyle.plain"),
+        Settings.TextStyle.Outline => Strings.Get(language, "enum.textStyle.outline"),
+        Settings.TextStyle.Shadow => Strings.Get(language, "enum.textStyle.shadow"),
         _ => value.ToString(),
     };
 
-    public static string Describe(Settings.TextAlignment value) => value switch
+    public static string Describe(Settings.TextAlignment value, Language language = Language.English) => value switch
     {
-        Settings.TextAlignment.Left => "Left",
-        Settings.TextAlignment.Center => "Centre",
-        Settings.TextAlignment.Right => "Right",
+        Settings.TextAlignment.Left => Strings.Get(language, "enum.alignment.left"),
+        Settings.TextAlignment.Center => Strings.Get(language, "enum.alignment.center"),
+        Settings.TextAlignment.Right => Strings.Get(language, "enum.alignment.right"),
         _ => value.ToString(),
     };
 
-    public static string Describe(Settings.MonitorTarget value) => value switch
+    public static string Describe(Settings.MonitorTarget value, Language language = Language.English) => value switch
     {
-        Settings.MonitorTarget.Automatic => "Remember position (recommended)",
-        Settings.MonitorTarget.Primary => "Always on the primary display",
-        Settings.MonitorTarget.Specific => "Always on a specific display",
+        Settings.MonitorTarget.Automatic => Strings.Get(language, "enum.monitorTarget.automatic"),
+        Settings.MonitorTarget.Primary => Strings.Get(language, "enum.monitorTarget.primary"),
+        Settings.MonitorTarget.Specific => Strings.Get(language, "enum.monitorTarget.specific"),
         _ => value.ToString(),
     };
 
-    public static string Describe(Settings.StackOrder value) => value switch
+    public static string Describe(Settings.StackOrder value, Language language = Language.English) => value switch
     {
-        Settings.StackOrder.TimeFirst => "Time, then Persian, then Gregorian",
-        Settings.StackOrder.PersianFirst => "Persian, time, Gregorian",
-        Settings.StackOrder.GregorianFirst => "Gregorian, time, Persian",
+        Settings.StackOrder.TimeFirst => Strings.Get(language, "enum.order.timeFirst"),
+        Settings.StackOrder.PersianFirst => Strings.Get(language, "enum.order.persianFirst"),
+        Settings.StackOrder.GregorianFirst => Strings.Get(language, "enum.order.gregorianFirst"),
         _ => value.ToString(),
     };
 }

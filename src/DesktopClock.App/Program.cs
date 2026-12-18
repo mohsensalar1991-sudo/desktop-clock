@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows.Forms;
 using DesktopClock.App.Services;
+using DesktopClock.Core.Localization;
 using DesktopClock.Core.Logging;
 using DesktopClock.Core.Settings;
 
@@ -79,8 +80,8 @@ internal static class Program
             log.Error("The application could not start.", ex);
             string details = log is FileLog file ? file.CurrentFile : environment.DataDirectory;
             MessageBox.Show(
-                $"Desktop Clock could not start.\n\n{ex.Message}\n\nDetails were written to:\n{details}",
-                "Desktop Clock",
+                Strings.Format(Language.English, "startup.failed.text", ex.Message, details),
+                Strings.Get(Language.English, "app.name"),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
             return 1;

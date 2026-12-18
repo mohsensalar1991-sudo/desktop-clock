@@ -29,6 +29,7 @@ public static class Strings
     {
         ["app.name"] = "Desktop Clock",
         ["settings.title"] = "Desktop Clock settings",
+        ["settings.openFailed"] = "The settings window could not be opened.\n\n{0}",
 
         ["page.general.title"] = "General",
         ["page.general.description"] = "How the clock behaves day to day. Always-On-Top, position lock and click-through are also on the tray menu and the clock's right-click menu.",
@@ -215,6 +216,7 @@ public static class Strings
         ["build.failed.title"] = "Desktop Clock settings",
         ["build.failed.text"] = "The settings could not be laid out. The details are in the log file.\n\n{0}",
         ["build.failed.close"] = "Close",
+        ["startup.failed.text"] = "Desktop Clock could not start.\n\n{0}\n\nDetails were written to:\n{1}",
 
         ["dialog.export.title"] = "Export settings",
         ["dialog.export.fileName"] = "desktopclock-settings.json",
@@ -232,6 +234,10 @@ public static class Strings
         ["tray.show"] = "Show clock",
         ["tray.hide"] = "Hide clock",
         ["tray.settings"] = "Settings…",
+        ["tray.openSettings"] = "Open settings…",
+        ["tray.about"] = "About Desktop Clock",
+        ["tray.tooltip"] = "Desktop Clock",
+        ["tray.tooltip.hotkey"] = "Desktop Clock — {0} to show or hide",
         ["tray.lock"] = "Lock position",
         ["tray.alwaysOnTop"] = "Always on top",
         ["tray.clickThrough"] = "Click-through",
@@ -279,12 +285,19 @@ public static class Strings
         ["enum.gregorianFormat.dayMonth"] = "Month and day — December 17",
         ["enum.gregorianFormat.numeric"] = "Numeric — 12/17/2026",
         ["enum.gregorianFormat.iso"] = "ISO 8601 — 2026-12-17",
+
+        ["weight.light"] = "Light (300)",
+        ["weight.regular"] = "Regular (400)",
+        ["weight.semiBold"] = "Semi-bold (600)",
+        ["weight.bold"] = "Bold (700)",
+        ["weight.extraBold"] = "Extra-bold (800)",
     };
 
     private static readonly Dictionary<string, string> Persian = new(StringComparer.Ordinal)
     {
         ["app.name"] = "Desktop Clock",
         ["settings.title"] = "تنظیمات Desktop Clock",
+        ["settings.openFailed"] = "پنجرهٔ تنظیمات باز نشد.\n\n{0}",
 
         ["page.general.title"] = "عمومی",
         ["page.general.description"] = "رفتار روزمرهٔ ساعت. «همیشه بالا»، قفل جایگاه و عبور ماوس در منوی سینی و منوی راست‌کلیک ساعت هم هست.",
@@ -471,6 +484,7 @@ public static class Strings
         ["build.failed.title"] = "تنظیمات Desktop Clock",
         ["build.failed.text"] = "تنظیمات چیده نشد. جزئیات در پروندهٔ گزارش است.\n\n{0}",
         ["build.failed.close"] = "بستن",
+        ["startup.failed.text"] = "Desktop Clock نتوانست اجرا شود.\n\n{0}\n\nجزئیات در اینجا نوشته شد:\n{1}",
 
         ["dialog.export.title"] = "برون‌ریزی تنظیمات",
         ["dialog.export.fileName"] = "desktopclock-settings.json",
@@ -488,6 +502,10 @@ public static class Strings
         ["tray.show"] = "نمایش ساعت",
         ["tray.hide"] = "پنهان‌کردن ساعت",
         ["tray.settings"] = "تنظیمات…",
+        ["tray.openSettings"] = "بازکردن تنظیمات…",
+        ["tray.about"] = "دربارهٔ Desktop Clock",
+        ["tray.tooltip"] = "Desktop Clock",
+        ["tray.tooltip.hotkey"] = "Desktop Clock — {0} برای نمایش یا پنهان‌کردن",
         ["tray.lock"] = "قفل جایگاه",
         ["tray.alwaysOnTop"] = "همیشه بالا",
         ["tray.clickThrough"] = "عبور ماوس",
@@ -535,10 +553,19 @@ public static class Strings
         ["enum.gregorianFormat.dayMonth"] = "ماه و روز — December 17",
         ["enum.gregorianFormat.numeric"] = "عددی — 12/17/2026",
         ["enum.gregorianFormat.iso"] = "ISO 8601 — 2026-12-17",
+
+        ["weight.light"] = "نازک (300)",
+        ["weight.regular"] = "معمولی (400)",
+        ["weight.semiBold"] = "نیمه‌ضخیم (600)",
+        ["weight.bold"] = "ضخیم (700)",
+        ["weight.extraBold"] = "فوق‌ضخیم (800)",
     };
 
     /// <summary>Every key; the two languages define the same set.</summary>
     public static IReadOnlyCollection<string> Keys => English.Keys;
+
+    /// <summary>Every key of <paramref name="language"/>.</summary>
+    public static IReadOnlyCollection<string> KeysFor(Language language) => DictionaryFor(language).Keys;
 
     /// <summary>True when <paramref name="key"/> has a text in <paramref name="language"/>.</summary>
     public static bool HasKey(Language language, string key) =>

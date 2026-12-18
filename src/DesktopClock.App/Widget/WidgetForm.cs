@@ -6,6 +6,7 @@ using DesktopClock.App.Native;
 using DesktopClock.App.Rendering;
 using DesktopClock.App.Services;
 using DesktopClock.Core.Formatting;
+using DesktopClock.Core.Localization;
 using DesktopClock.Core.Logging;
 using DesktopClock.Core.Settings;
 using WinTimer = System.Windows.Forms.Timer;
@@ -35,6 +36,7 @@ public sealed class WidgetForm : Form
 {
     private readonly ClockRenderer _renderer;
     private readonly ILog _log;
+    private readonly Language _language;
     private readonly WindowManager _window;
     private readonly WinTimer _ticker;
     private readonly WinTimer _topmostKeeper;
@@ -64,7 +66,7 @@ public sealed class WidgetForm : Form
     private bool _missingMonitorLogged;
     private bool _topmost;
 
-    public WidgetForm(AppSettings settings, ClockRenderer renderer, ILog log)
+    public WidgetForm(AppSettings settings, ClockRenderer renderer, ILog log, Language language = Language.English)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(renderer);
@@ -72,6 +74,7 @@ public sealed class WidgetForm : Form
         _settings = settings;
         _renderer = renderer;
         _log = log ?? NullLog.Instance;
+        _language = language;
 
         // Registered (not a fixed WM_APP + n) so a second launch of another build
         // of this program cannot accidentally match, and so two portable copies
@@ -85,6 +88,9 @@ public sealed class WidgetForm : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowIcon = false;
+        // Deliberately not localized: this caption is the window's identity for
+        // the single-instance hand-over (InstanceChannel finds the window by
+        // it), and the window has no caption bar to show it in.
         Text = AppEnvironment.WidgetWindowTitle;
         AutoScaleMode = AutoScaleMode.None;
         BackColor = Color.Black;
@@ -700,20 +706,20 @@ public sealed class WidgetForm : Form
     {
         var menu = new ContextMenuStrip { ShowImageMargin = false };
 
-        var settingsItem = new ToolStripMenuItem("Settings…");
+        var settingsItem = new ToolStripMenuItem(T("tray.settings"));
         settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
 
-        var toggleItem = new ToolStripMenuItem("Hide clock");
+        var toggleItem = new ToolStripMenuItem(T("tray.hide"));
         toggleItem.Click += (_, _) => ToggleUserVisible();
 
-        var lockItem = new ToolStripMenuItem("Lock position") { CheckOnClick = true };
+        var lockItem = new ToolStripMenuItem(T("tray.lock")) { CheckOnClick = true };
         lockItem.Click += (_, _) =>
         {
             _settings.Window.PositionLocked = lockItem.Checked;
             StateChanged?.Invoke();
         };
 
-        var topmostItem = new ToolStripMenuItem("Always on top") { CheckOnClick = true };
+        var topmostItem = new ToolStripMenuItem(T("tray.alwaysOnTop")) { CheckOnClick = true };
         topmostItem.Click += (_, _) =>
         {
             _settings.Window.AlwaysOnTop = topmostItem.Checked;
@@ -731,7 +737,7 @@ public sealed class WidgetForm : Form
             StateChanged?.Invoke();
         };
 
-        var clickThroughItem = new ToolStripMenuItem("Click-through") { CheckOnClick = true };
+        var clickThroughItem = new ToolStripMenuItem(T("tray.clickThrough")) { CheckOnClick = true };
         clickThroughItem.Click += (_, _) =>
         {
             _settings.Window.ClickThrough = clickThroughItem.Checked;
@@ -739,7 +745,7 @@ public sealed class WidgetForm : Form
             StateChanged?.Invoke();
         };
 
-        var exitItem = new ToolStripMenuItem("Exit");
+        var exitItem = new ToolStripMenuItem(T("tray.exit"));
         exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
         menu.Items.AddRange(
@@ -756,7 +762,7 @@ public sealed class WidgetForm : Form
 
         menu.Opening += (_, _) =>
         {
-            toggleItem.Text = IsWidgetVisible ? "Hide clock" : "Show clock";
+            toggleItem.Text = IsWidgetVisible ? T("tray.hide") : T("tray.show");
             lockItem.Checked = _settings.Window.PositionLocked;
             topmostItem.Checked = _settings.Window.AlwaysOnTop;
             clickThroughItem.Checked = _settings.Window.ClickThrough;
@@ -764,6 +770,8 @@ public sealed class WidgetForm : Form
 
         return menu;
     }
+
+    private string T(string key) => Strings.Get(_language, key);
 
     protected override CreateParams CreateParams
     {

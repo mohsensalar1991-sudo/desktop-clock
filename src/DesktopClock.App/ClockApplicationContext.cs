@@ -6,6 +6,7 @@ using DesktopClock.App.Services;
 using DesktopClock.App.SettingsUi;
 using DesktopClock.App.Widget;
 using DesktopClock.Core.Input;
+using DesktopClock.Core.Localization;
 using DesktopClock.Core.Logging;
 using DesktopClock.Core.Settings;
 using WinTimer = System.Windows.Forms.Timer;
@@ -147,8 +148,8 @@ public sealed class ClockApplicationContext : ApplicationContext
         {
             _log.Error("Could not open the settings window.", ex);
             MessageBox.Show(
-                $"The settings window could not be opened.\n\n{ex.Message}",
-                "Desktop Clock",
+                Strings.Format(Language.English, "settings.openFailed", ex.Message),
+                Strings.Get(Language.English, "app.name"),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
         }

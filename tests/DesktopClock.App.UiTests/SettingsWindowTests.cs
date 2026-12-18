@@ -3,6 +3,7 @@ using System.Windows.Forms;
 using DesktopClock.App.Rendering;
 using DesktopClock.App.Services;
 using DesktopClock.App.SettingsUi;
+using DesktopClock.Core.Localization;
 using DesktopClock.Core.Logging;
 using DesktopClock.Core.Settings;
 using Xunit;
@@ -50,7 +51,7 @@ public sealed class SettingsWindowTests
 
             foreach (string title in SettingsWindow.PageTitles)
             {
-                Button? nav = FindButton(session.Window, title);
+                Button? nav = FindNavButton(session.Window, title);
                 Assert.True(nav is not null, $"There is no navigation button for \"{title}\".");
                 Assert.True(nav!.Visible, $"The \"{title}\" navigation button is hidden.");
                 Assert.True(nav.Width > 0 && nav.Height > 0, $"The \"{title}\" navigation button has no size.");
@@ -189,7 +190,7 @@ public sealed class SettingsWindowTests
             Rectangle windowScreen = session.Window.RectangleToScreen(session.Window.ClientRectangle);
             foreach (string title in SettingsWindow.PageTitles)
             {
-                Button? nav = FindButton(session.Window, title);
+                Button? nav = FindNavButton(session.Window, title);
                 Assert.NotNull(nav);
                 Assert.True(windowScreen.Contains(nav!.RectangleToScreen(nav.ClientRectangle)), $"The \"{title}\" button left the window after a resize.");
             }
@@ -365,6 +366,92 @@ public sealed class SettingsWindowTests
         });
     }
 
+    /// <summary>
+    /// Every visible text of the settings window comes from the strings table:
+    /// the window title, every navigation caption and page heading, the footer
+    /// buttons, every check box and every action button. A missing key would
+    /// show as the raw key, which is checked for too.
+    /// </summary>
+    [Fact]
+    public void EveryVisibleTextComesFromTheStringsTable()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+            AssertNoErrors(session);
+
+            Assert.Equal(Strings.Get(Language.English, "settings.title"), session.Window.Text);
+
+            var texts = new HashSet<string>(
+                Strings.Keys.Select(key => Strings.Get(Language.English, key)),
+                StringComparer.Ordinal);
+            var keys = new HashSet<string>(Strings.Keys, StringComparer.Ordinal);
+
+            foreach (string key in new[] { "footer.cancel", "footer.apply", "footer.ok" })
+            {
+                string caption = Strings.Get(Language.English, key);
+                Assert.True(FindButton(session.Window, caption) is not null, $"There is no footer button \"{caption}\".");
+            }
+
+            foreach (string title in SettingsWindow.PageTitles)
+            {
+                Button? nav = FindNavButton(session.Window, title);
+                Assert.NotNull(nav);
+                Assert.True(
+                    texts.Contains(nav!.Text),
+                    $"The \"{title}\" navigation caption \"{nav.Text}\" is not in the strings table.");
+                Assert.False(
+                    keys.Contains(nav.Text),
+                    $"The \"{title}\" navigation button shows the raw key \"{nav.Text}\".");
+
+                session.Window.ShowPage(title);
+                Pump();
+                AssertNoErrors(session);
+
+                Control page = CurrentPage(session.Window);
+                List<Control> visible = Descendants(page).Where(control => control.Visible).ToList();
+
+                Label heading = visible.OfType<Label>().First();
+                Assert.True(
+                    texts.Contains(heading.Text),
+                    $"The \"{title}\" heading \"{heading.Text}\" is not in the strings table.");
+                Assert.False(
+                    keys.Contains(heading.Text),
+                    $"The \"{title}\" heading shows the raw key \"{heading.Text}\".");
+
+                foreach (CheckBox check in visible.OfType<CheckBox>())
+                {
+                    Assert.False(string.IsNullOrWhiteSpace(check.Text), $"A check box on \"{title}\" has no text.");
+                    Assert.True(
+                        texts.Contains(check.Text),
+                        $"The check box \"{check.Text}\" on \"{title}\" is not in the strings table.");
+                    Assert.False(
+                        keys.Contains(check.Text),
+                        $"A check box on \"{title}\" shows the raw key \"{check.Text}\".");
+                }
+
+                foreach (Button button in visible.OfType<Button>())
+                {
+                    // The colour swatch shows the colour as hex, not a caption.
+                    if (button is ColorSwatchButton)
+                    {
+                        continue;
+                    }
+
+                    Assert.False(string.IsNullOrWhiteSpace(button.Text), $"A button on \"{title}\" has no text.");
+                    Assert.True(
+                        texts.Contains(button.Text),
+                        $"The button \"{button.Text}\" on \"{title}\" is not in the strings table.");
+                    Assert.False(
+                        keys.Contains(button.Text),
+                        $"A button on \"{title}\" shows the raw key \"{button.Text}\".");
+                }
+            }
+        });
+    }
+
     // ------------------------------------------------------------- helpers
 
     private const int WM_EXITSIZEMOVE = 0x0232;
@@ -388,7 +475,7 @@ public sealed class SettingsWindowTests
 
         foreach (string title in SettingsWindow.PageTitles)
         {
-            Button? nav = FindButton(column, title);
+            Button? nav = FindNavButton(column, title);
             Assert.True(nav is not null, $"There is no navigation button for \"{title}\".");
             Assert.True(
                 nav!.Top >= 0 && nav.Bottom <= column.Height + 1,
@@ -406,7 +493,7 @@ public sealed class SettingsWindowTests
 
         foreach (string title in SettingsWindow.PageTitles)
         {
-            Button? nav = FindButton(window, title);
+            Button? nav = FindNavButton(window, title);
             Assert.True(nav is not null, $"There is no navigation button for \"{title}\".");
             Assert.True(nav!.Visible, $"The \"{title}\" navigation button is hidden.");
             Assert.True(nav.Height >= 20, $"The \"{title}\" navigation button is only {nav.Height}px tall.");
@@ -481,6 +568,23 @@ public sealed class SettingsWindowTests
             if (control is Button button && string.Equals(button.Text, caption, StringComparison.Ordinal))
             {
                 return button;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A navigation button by the page it opens, whatever its caption says in
+    /// the current interface language.
+    /// </summary>
+    private static Button? FindNavButton(Control root, string pageTitle)
+    {
+        foreach (Control control in Descendants(root))
+        {
+            if (control is NavButton nav && string.Equals(nav.PageTitle, pageTitle, StringComparison.Ordinal))
+            {
+                return nav;
             }
         }
 
