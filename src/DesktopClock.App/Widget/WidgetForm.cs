@@ -53,7 +53,6 @@ public sealed class WidgetForm : Form
     private bool _shown;
     private bool _hiddenByUser;
     private bool _hiddenForApplication;
-    private bool _suppressPersist;
     private bool _rendering;
     private ContextMenuStrip? _contextMenu;
     private int _topmostIntervalMs = 1000;
@@ -400,11 +399,6 @@ public sealed class WidgetForm : Form
     /// <summary>Reacts to WM_DISPLAYCHANGE and WM_DPICHANGED.</summary>
     public void OnDisplayChanged()
     {
-        if (_suppressPersist)
-        {
-            return;
-        }
-
         // During a mode change EnumDisplayMonitors can still report the old
         // geometry, so the actual re-layout waits a fraction of a second.
         _displayChangeSettleTimer.Stop();
@@ -550,7 +544,7 @@ public sealed class WidgetForm : Form
     {
         _persistPositionTimer.Stop();
 
-        if (_suppressPersist || _dragging || WidgetBounds.Width <= 0)
+        if (_dragging || WidgetBounds.Width <= 0)
         {
             return;
         }

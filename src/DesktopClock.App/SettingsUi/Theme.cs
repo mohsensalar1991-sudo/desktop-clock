@@ -89,9 +89,11 @@ internal sealed class StackPanel : Panel
     }
 
     /// <summary>Vertical space between two children.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int Gap { get; set; } = 8;
 
     /// <summary>Width to assume before the stack has a real width (first layout).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int DesignWidth { get; set; } = 560;
 
     public int ContentWidth => Math.Max(1, (ClientSize.Width > 0 ? ClientSize.Width : DesignWidth) - Padding.Horizontal);

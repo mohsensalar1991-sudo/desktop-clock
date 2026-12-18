@@ -483,7 +483,9 @@ public sealed class SettingsWindow : Form
             return;
         }
 
-        _navStack.Width = Math.Max(Px(120), _navHost.ClientSize.Width - _navHost.Padding.Horizontal);
+        int hostWidth = _navHost.ClientSize.Width > 0 ? _navHost.ClientSize.Width : Px(NavWidth);
+        _navStack.Location = new Point(_navHost.Padding.Left, _navHost.Padding.Top);
+        _navStack.Width = Math.Max(Px(120), hostWidth - _navHost.Padding.Horizontal);
         _navStack.Height = _navStack.ContentHeight;
         _navStack.ArrangeChildren();
     }
@@ -560,7 +562,11 @@ public sealed class SettingsWindow : Form
         page.Location = new Point(0, 0);
         page.Width = Px(PageWidth);
         _pageHost.Controls.Add(page);
-        _pageHost.AutoScrollPosition = new Point(0, 0);
+        if (_pageHost.IsHandleCreated)
+        {
+            _pageHost.AutoScrollPosition = new Point(0, 0);
+        }
+
         _pageHost.ResumeLayout(performLayout: false);
 
         LayoutPage();
@@ -754,7 +760,7 @@ public sealed class SettingsWindow : Form
         return check;
     }
 
-    private Label Paragraph(CardPanel card, string text, bool warning = false)
+    private static Label Paragraph(CardPanel card, string text, bool warning = false)
     {
         Label label = TextBlock(text, Theme.Small, warning ? WarningColor : Theme.Muted, card.InnerWidth);
         card.Body.Controls.Add(label);
@@ -890,7 +896,7 @@ public sealed class SettingsWindow : Form
     }
 
     /// <summary>A vertical stack with its own height, for a group of controls.</summary>
-    private StackPanel Column(int width, int gap, params Control[] children)
+    private static StackPanel Column(int width, int gap, params Control[] children)
     {
         var stack = new StackPanel { Gap = gap, Padding = new Padding(0), Width = width };
 
