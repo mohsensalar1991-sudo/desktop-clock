@@ -27,7 +27,7 @@ The stable v1.0.2 release is never modified.
 
 | Stage | Commit | Tag | Files changed | Tests executed | Test results | Known issues | Rollback |
 |---|---|---|---|---|---|---|---|
-| 0 — baseline and recovery preparation | this commit | `checkpoint/v1.0.3-stage-0-baseline`; `backup/v1.0.2-stable` at `43461db` | `.github/workflows/build.yml`, `.github/checkpoint-tags`, `docs/GIT_CHECKPOINTS.md`, `docs/PROJECT_STATUS.md`, `docs/SESSION_HANDOFF.md`, `docs/TODO.md`, `docs/DEVELOPMENT_LOG.md` | core on Ubuntu, Windows UI on Windows (branch build) | SHA, run and counts recorded in the record commit that follows this one | none | `git switch -c rollback/stage-0 checkpoint/v1.0.3-stage-0-baseline` |
+| 0 — baseline and recovery preparation | `453af19` | `checkpoint/v1.0.3-stage-0-baseline` (at `453af19`); `backup/v1.0.2-stable` (at `43461db`) | `.github/workflows/build.yml`, `.github/checkpoint-tags`, `docs/GIT_CHECKPOINTS.md`, `docs/PROJECT_STATUS.md`, `docs/SESSION_HANDOFF.md`, `docs/TODO.md`, `docs/DEVELOPMENT_LOG.md` | core on Ubuntu, Windows UI on Windows (run 50281341433) | **166/166 core, 51/51 UI passed**; both tags created and pushed by the pipeline | none | `git switch -c rollback/stage-0 checkpoint/v1.0.3-stage-0-baseline` |
 
 ## Rollback instructions
 
