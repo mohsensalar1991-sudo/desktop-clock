@@ -199,16 +199,17 @@ nothing between events.
 
 | | |
 |---|---|
-| Published EXE, x64, single file, self-contained, compressed | **55,658,373 bytes** (about 53 MB) |
-| File version written into the EXE | 1.0.0.0 |
-| Release build | 0 errors, 13 warnings (COSMETIC — see below) |
-| Unit test suite | 138 tests, 138 passed |
-| Build host | GitHub Actions `windows-latest`, .NET SDK 10.0.405 |
+| Published EXE, x64, single file, self-contained, compressed | **55,659,192 bytes** (about 53 MB) |
+| File version written into the EXE | 1.0.1.0 |
+| Release build | 0 errors, 4 warnings (COSMETIC — see below) |
+| Core unit test suite | 152 tests, 152 passed (Linux runner) |
+| Windows UI test suite | 20 tests, 20 passed (a real HWND, real styles, mutex, hand-over) |
+| Build host | GitHub Actions `windows-latest` / `ubuntu-latest`, .NET SDK 10 |
 
 The build warnings are style-level only: CA1716 (`ILog.Error` name), CA1822
-(`SettingsStore.Import`, `AppEnvironment.OpenInExplorer` could be static),
-CA1859, CA1861, CS0067 — none affects behaviour, and none is in the core
-calendar logic.
+(`SettingsStore.Import`, `AppEnvironment.OpenInExplorer` could be static), CA1859
+(`HandOverToRunningInstance` takes `ILog` where `FileLog` would do). None affects
+behaviour, and none is in the core calendar logic.
 
 ⚠️ **still unmeasured — needs the target machine**: idle RSS, idle CPU and
 start-up latency require running the EXE on a Windows desktop. The manual
