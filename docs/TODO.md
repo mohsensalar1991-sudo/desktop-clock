@@ -1,5 +1,27 @@
 # TODO
 
+## v1.0.3 — on `feature/ui-ux-v1.0.3` (see `docs/GIT_CHECKPOINTS.md`)
+
+- [x] Stage 0 — baseline inspection and the recovery system (checkpoint tags,
+      `backup/v1.0.2-stable`, `docs/GIT_CHECKPOINTS.md`)
+- [ ] Stage 1 — Settings initial size and layout: all navigation tabs visible at
+      open; size from content clamped to the work area; scrolling preserved;
+      size saved/restored; 100/125/150/200% DPI; repeated open/close; monitor
+      transitions
+- [ ] Stage 2 — Persian and English localization infrastructure, all visible
+      strings localized, tested on its own
+- [ ] Stage 3 — Persian RTL and English LTR, language selector, saved
+      language, independent of the clock and calendar settings
+- [ ] Stage 4 — Checkbox, radio, toggle and button visual states
+- [ ] Stage 5 — Minimize, maximize, restore and close; title-bar double-click
+- [ ] Stage 6 — Settings UI/UX refinement and the live preview
+- [ ] Stage 7 — Application icon (16–256 px .ico, embedded; EXE, settings,
+      tray)
+- [ ] Stage 8 — Full regression and v1.0.3 release preparation (bump version,
+      merge to `main`, publish release; v1.0.2 untouched)
+
+## Shipped: v1.0.2 follow-ups
+
 Version 1.0.2 is implemented and published. Everything here is follow-up work or
 verification that can only happen on a Windows 11 desktop.
 

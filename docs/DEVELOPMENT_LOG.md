@@ -5,6 +5,41 @@ defect and its cause.
 
 ---
 
+## 2026-12 — v1.0.3, stage 0: the recovery system
+
+**The constraint.** v1.0.3 is a controlled, stage-by-stage development cycle
+(eight stages, from the Settings window's initial size to the release). The
+agent developing it has no shell and no terminal: it cannot run `git tag` or
+`git push --tags` itself. Tags are still the recovery guarantee the cycle
+needs, so they are created by the pipeline instead of by hand.
+
+**Decision.** Each stage's final commit carries `.github/checkpoint-tags`: one
+line per tag, `<tag> <commit>` (or `HEAD`). The Windows job reads it after the
+build, the Windows UI tests, the publish and the executable check have passed,
+creates each missing annotated tag at the listed commit and pushes it. The
+core tests must have passed too, because the Windows job `needs:` the core job.
+An existing tag is never moved; the tagger identity is given on the command
+line because the runner has none configured. Pushing a tag with the workflow's
+own token does not start another run, and a tag that does not start with `v`
+does not match the release trigger. So a checkpoint tag exists only when the
+tests passed, and it points at the exact commit that passed them.
+
+**Baseline.** The release tag `v1.0.2` points at `43461db`; `main` has three
+commits after it (`6b917de`, `0b84503`, `3a7fbfb`) that touch documentation,
+the app manifests' assembly identity and `tools/Set-Version.ps1` only — no C#
+code. The feature branch `feature/ui-ux-v1.0.3` starts from `main` (so it holds
+the v1.0.2 source), an annotated `backup/v1.0.2-stable` tag is created at
+`43461db` itself, and the branch is added to the workflow's `push.branches` so
+each stage is built and tested before it is tagged. Branch builds upload an
+artifact but never publish or touch a release (`if: github.ref ==
+'refs/heads/main'` / `startsWith(github.ref, 'refs/tags/v')`).
+
+**History is kept.** A failed stage is corrected with a new commit or undone
+with `git revert`; nothing is force-pushed or rewritten, and `v1.0.0`, `v1.0.1`
+and `v1.0.2` stay as they are.
+
+---
+
 ## 2026-12 — v1.0.2: four defects reported from a real Windows 11 machine
 
 The v1.0.1 EXE started, showed the clock and handed over to the running copy.

@@ -4,8 +4,21 @@ Read this first when resuming work.
 
 ## Where things stand
 
-Version 1.0.2 is the shipped version (v1.0.1 opened blank settings; v1.0.0
-crashed on start-up — both kept for the record).
+**v1.0.3 is in development on the branch `feature/ui-ux-v1.0.3`.** Work only on
+that branch; `main` and the v1.0.2 release are not modified. Resume from the
+last checkpoint in `docs/GIT_CHECKPOINTS.md` (tagged annotations at the exact
+stage commits). The checkpoint tags are created by the Windows job from
+`.github/checkpoint-tags`, and only after the core tests, the Windows UI tests,
+the publish and the executable check pass; an existing tag is never moved. The
+branch is listed in the workflow's `push.branches`, so each stage push is built
+and tested; branch pushes never publish a release.
+
+The v1.0.2 release commit is `43461db` (the `v1.0.2` tag), kept by
+`backup/v1.0.2-stable`; the branch starts from `3a7fbfb` (`main`: v1.0.2 plus
+three docs/manifest-only commits).
+
+**Shipped: v1.0.2** (v1.0.1 opened blank settings; v1.0.0 crashed on start-up
+— both kept for the record).
 
 - Core: **166 unit tests** on the Linux runner, all passing.
 - Windows UI: **51 tests** on the `windows-latest` runner, all passing — they

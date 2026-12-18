@@ -1,0 +1,41 @@
+# Git checkpoints
+
+Every stage of v1.0.3 is developed on `feature/ui-ux-v1.0.3`, built and tested
+on GitHub Actions, and frozen by an annotated tag before the next stage starts.
+The stable v1.0.2 release is never modified.
+
+## How the checkpoints are made
+
+- **The v1.0.2 release commit** is the commit the release tag `v1.0.2` points
+  at: `43461db7f41ff2c6f86970187d5f3a9b2c2f0b7d` (run 50269114032: 166 core and
+  51 Windows UI tests passed). `main` carries three commits after it
+  (`6b917de`, `0b84503`, `3a7fbfb`): documentation, the app manifests'
+  assembly identity and `tools/Set-Version.ps1` — no C# code. They are green
+  too, and the feature branch starts from `main` (`3a7fbfb`), so it contains
+  the v1.0.2 source.
+- **`backup/v1.0.2-stable`** is an annotated tag at `43461db` — the exact
+  v1.0.2 release commit — created by the pipeline and never moved.
+- **Each stage's final commit** lists its tag (or an older commit to protect)
+  in `.github/checkpoint-tags`. The Windows job creates the annotated tag at
+  that commit and pushes it only after the core tests, the Windows UI tests,
+  the publish and the executable check have all passed. An existing tag is
+  never moved or replaced.
+- The Git history is append-only. A failed stage is corrected with a new commit
+  or undone with `git revert`; no history is rewritten.
+
+## Stage table
+
+| Stage | Commit | Tag | Files changed | Tests executed | Test results | Known issues | Rollback |
+|---|---|---|---|---|---|---|---|
+| 0 — baseline and recovery preparation | this commit | `checkpoint/v1.0.3-stage-0-baseline`; `backup/v1.0.2-stable` at `43461db` | `.github/workflows/build.yml`, `.github/checkpoint-tags`, `docs/GIT_CHECKPOINTS.md`, `docs/PROJECT_STATUS.md`, `docs/SESSION_HANDOFF.md`, `docs/TODO.md`, `docs/DEVELOPMENT_LOG.md` | core on Ubuntu, Windows UI on Windows (branch build) | SHA, run and counts recorded in the record commit that follows this one | none | `git switch -c rollback/stage-0 checkpoint/v1.0.3-stage-0-baseline` |
+
+## Rollback instructions
+
+- Inspect a checkpoint: `git show <tag> --stat` (annotated) or
+  `git log <tag>..feature/ui-ux-v1.0.3`.
+- Return to it safely: `git switch -c rollback/<stage> <tag>`.
+- Undo a commit with the history intact: `git revert <sha>`.
+- The v1.0.2 release is always recoverable from the tag `v1.0.2` or
+  `backup/v1.0.2-stable` (commit `43461db`). Branch builds never touch a
+  release: only pushes to `main` or `v*` tags publish, and no release tag is
+  moved.

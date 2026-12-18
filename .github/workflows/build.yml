@@ -12,7 +12,9 @@ name: build
 #                     which is exactly why the job boundary is here.
 on:
   push:
-    branches: [main]
+    # The feature branch is listed while a development cycle is in progress, so
+    # every stage commit is built and tested before it becomes a checkpoint.
+    branches: [main, feature/ui-ux-v1.0.3]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -143,6 +145,37 @@ jobs:
           $header = [System.IO.File]::ReadAllBytes($exe.FullName)[0..1]
           if ($header[0] -ne 0x4D -or $header[1] -ne 0x5A) { throw "Not a PE executable" }
           "DesktopClock.exe: {0:N0} bytes, file version {1}" -f $exe.Length, $exe.VersionInfo.FileVersion
+
+      # Checkpoint tags. Each stage's final commit lists its tag (or an older
+      # release commit to protect) in .github/checkpoint-tags; the tag is created
+      # once, at that exact commit, and only after the core tests, the Windows
+      # UI tests, the publish and the executable check have all passed. An
+      # existing tag is never moved or replaced.
+      - name: Create stage checkpoint tags
+        shell: pwsh
+        run: |
+          $file = '.github/checkpoint-tags'
+          if (-not (Test-Path $file)) {
+            Write-Host "No .github/checkpoint-tags; nothing to tag."
+            exit 0
+          }
+          git fetch --tags origin 2>$null | Out-Null
+          foreach ($line in Get-Content $file) {
+            $line = $line.Trim()
+            if (-not $line -or $line.StartsWith('#')) { continue }
+            $parts = $line -split '\s+', 2
+            $tag = $parts[0]
+            $commit = if ($parts.Count -gt 1) { $parts[1] } else { 'HEAD' }
+            if (git rev-parse -q --verify "refs/tags/$tag") {
+              Write-Host "Tag $tag already exists; leaving it untouched."
+              continue
+            }
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" tag -a "$tag" "$commit" -m "Desktop Clock $tag"
+            if ($LASTEXITCODE -ne 0) { throw "Could not create tag $tag at $commit." }
+            git push origin "refs/tags/$tag"
+            if ($LASTEXITCODE -ne 0) { throw "Could not push tag $tag." }
+            Write-Host "Created and pushed $tag at $commit."
+          }
 
       - name: Bundle the documentation
         shell: pwsh

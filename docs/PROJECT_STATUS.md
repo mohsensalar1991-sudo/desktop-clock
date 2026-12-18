@@ -1,5 +1,34 @@
 # Project status
 
+## v1.0.3 development — in progress on `feature/ui-ux-v1.0.3`
+
+Work on v1.0.3 happens only on the branch `feature/ui-ux-v1.0.3`; `main` and
+the v1.0.2 release are not modified. Every stage is committed, built and
+tested on GitHub Actions, and frozen by an annotated checkpoint tag before the
+next stage starts — see `docs/GIT_CHECKPOINTS.md` for the stage table, the
+commit SHAs, the test results and the rollback procedure.
+
+- Baseline: the v1.0.2 release commit is `43461db` (the `v1.0.2` tag), kept
+  also by `backup/v1.0.2-stable`; the branch starts from `3a7fbfb` (`main`,
+  which is v1.0.2 plus three documentation/manifest-only commits).
+- Stage 0: baseline inspection and the recovery system (checkpoint tags
+  created by the pipeline from `.github/checkpoint-tags`, only after the core
+  tests, Windows UI tests, publish and executable check pass).
+
+| Stage | State |
+|---|---|
+| 0 — baseline and recovery preparation | committed on the branch; tagged by the pipeline |
+| 1 — Settings initial size and layout | pending |
+| 2 — Persian/English localization infrastructure | pending |
+| 3 — Persian RTL and English LTR | pending |
+| 4 — Control visual states | pending |
+| 5 — Standard window controls | pending |
+| 6 — Settings UI/UX refinement and preview | pending |
+| 7 — Application icon | pending |
+| 8 — Full regression and release preparation | pending |
+
+## Shipped: v1.0.2
+
 | | |
 |---|---|
 | Version | 1.0.2 |

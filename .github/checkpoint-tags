@@ -1,0 +1,8 @@
+# Tags created by the Windows job once the build and both test suites pass.
+# Format: <tag> <commit>   (HEAD means the commit that carries this file)
+#
+# A tag is created once and never moved: an existing tag is left untouched.
+# Each stage of v1.0.3 replaces this file with its own checkpoint line; the
+# backup tag below protects the exact v1.0.2 release commit.
+backup/v1.0.2-stable 43461db7f41ff2c6f86970187d5f3a9b2c2f0b7d
+checkpoint/v1.0.3-stage-0-baseline HEAD
