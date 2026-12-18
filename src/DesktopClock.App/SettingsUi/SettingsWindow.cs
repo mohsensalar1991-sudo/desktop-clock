@@ -652,7 +652,6 @@ public sealed class SettingsWindow : Form
         var card = new CardPanel
         {
             Width = ContentWidth,
-            Height = 0,
             Margin = new Padding(0),
         };
 

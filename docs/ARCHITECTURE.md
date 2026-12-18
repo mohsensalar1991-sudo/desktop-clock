@@ -246,12 +246,17 @@ starts. Handling it in the form's `WndProc` — as v1.0.0 did — means it never
 
 **Always on top.** `HWND_TOPMOST` plus a guard that re-asserts the topmost band
 with `SWP_NOACTIVATE` only when it is actually needed. `WindowManager.IsCoveredByTopmostWindow`
-walks the Z-order from `GetTopWindow(0)` down to our own handle and reports a
-visible, non-iconic topmost window that overlaps `WidgetBounds`; only then is
-`RaiseTopmost` called. The guard's interval starts at one second, doubles after
-three consecutive quiet checks up to eight seconds, and drops back to one second
-when covered. It is re-armed at once when the clock is shown and, through the
-same `EVENT_SYSTEM_FOREGROUND` hook the auto-hide feature uses, 300 ms after
+walks the Z-order from `GetTopWindow(0)` down to our own handle and reports any
+visible, non-iconic window in front of the clock that overlaps `WidgetBounds`;
+only then is `RaiseTopmost` called. The clock is topmost, so anything in front
+of it is either in the topmost band (a player's stay-on-top window, or its
+borderless fullscreen window promoted to topmost) or has just been put above
+it; re-asserting is right in either case. The `WS_EX_TOPMOST` bit is not
+consulted — the Z-order position is what decides whether the clock is covered.
+The guard's interval starts at one second, doubles after three consecutive quiet
+checks up to eight seconds, and drops back to one second when covered. It is
+re-armed at once when the clock is shown and, through the same
+`EVENT_SYSTEM_FOREGROUND` hook the auto-hide feature uses, 300 ms after
 another application comes to the foreground — which is when a player goes
 fullscreen or puts itself on top. Raising our own window produces a foreground
 event for our own process; that one is ignored.

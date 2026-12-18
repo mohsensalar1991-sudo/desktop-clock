@@ -154,12 +154,14 @@ internal sealed class CardPanel : Panel
 {
     public CardPanel()
     {
+        // Body first: setting Padding already runs a layout, and the layout
+        // calls Fit(), which needs the body to exist.
+        Body = new StackPanel { Gap = 6, Padding = new Padding(0) };
         DoubleBuffered = true;
         BackColor = Color.Transparent;
-        Padding = new Padding(16, 14, 16, 12);
         Margin = new Padding(0);
+        Padding = new Padding(16, 14, 16, 12);
 
-        Body = new StackPanel { Gap = 6, Padding = new Padding(0) };
         Controls.Add(Body);
     }
 

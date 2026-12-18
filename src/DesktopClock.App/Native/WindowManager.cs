@@ -83,15 +83,25 @@ public sealed class WindowManager
     }
 
     /// <summary>
-    /// True when a visible topmost window is in front of this one and overlaps
-    /// <paramref name="bounds"/>, so the topmost band has to be re-asserted.
+    /// True when a visible window is in front of this one in the Z-order and
+    /// overlaps <paramref name="bounds"/>, so the topmost band has to be
+    /// re-asserted.
     /// </summary>
     /// <remarks>
-    /// This is what tells the topmost keeper that re-asserting is actually
-    /// needed, so it does not call SetWindowPos every tick for nothing. The walk
-    /// starts at the top of the Z-order and stops at this window: only windows
-    /// above us are examined. A player's "always on top" window, or its
-    /// fullscreen borderless window promoted to topmost, is exactly what it finds.
+    /// <para>
+    /// The walk starts at the top of the Z-order and stops at this window, so
+    /// every window visited is in front of it. The clock is topmost, so
+    /// anything in front of it is either in the topmost band (a player's
+    /// "Stay on Top" window, or its borderless fullscreen window promoted to
+    /// topmost) or has just been put above it; re-asserting is right either
+    /// way.
+    /// </para>
+    /// <para>
+    /// The <c>WS_EX_TOPMOST</c> bit is deliberately not consulted: the
+    /// position in the Z-order is what decides whether the clock is covered,
+    /// and the bit is maintained by the window manager rather than readable
+    /// from the extended style in every session.
+    /// </para>
     /// </remarks>
     public bool IsCoveredByTopmostWindow(Rectangle bounds)
     {
@@ -100,11 +110,7 @@ public sealed class WindowManager
 
         while (window != IntPtr.Zero && window != _handle && guard++ < 512)
         {
-            long exStyle = NativeMethods.GetWindowLongPtr(window, NativeMethods.GWL_EXSTYLE).ToInt64();
-            bool topmost = (exStyle & NativeMethods.WS_EX_TOPMOST) != 0;
-
-            if (topmost
-                && NativeMethods.IsWindowVisible(window)
+            if (NativeMethods.IsWindowVisible(window)
                 && !NativeMethods.IsIconic(window)
                 && NativeMethods.GetWindowRect(window, out NativeMethods.RECT rect))
             {
