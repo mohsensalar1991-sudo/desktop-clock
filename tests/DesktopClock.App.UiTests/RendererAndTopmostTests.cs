@@ -255,99 +255,6 @@ public sealed class TopmostTests
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
 
-    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
-    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static extern bool IsWindowVisible(IntPtr hWnd);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-    private static readonly IntPtr HWND_TOPMOST = new(-1);
-
-    private const uint NO_ACTIVATE_MOVE_SIZE = 0x0002 | 0x0001 | 0x0010;
-
-    /// <summary>Temporary probe: which call puts the clock in the topmost band, and does it take focus.</summary>
-    [Fact]
-    public void TopmostProbe()
-    {
-        RunOnSta(() =>
-        {
-            var report = new System.Text.StringBuilder();
-            IntPtr foregroundBefore = GetForegroundWindow();
-
-            // A: SetWindowPos with activation allowed (no SWP_NOACTIVATE).
-            using (var first = new WidgetSession())
-            {
-                first.Widget.Initialize();
-                IntPtr handle = first.Widget.Handle;
-                long before = Style(handle);
-                bool ok = SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, 0x0002 | 0x0001);
-                long after = Style(handle);
-                report.Append($"A before=0x{before:X} ok={ok} after=0x{after:X} fg={GetForegroundWindow() == handle}; ");
-            }
-
-            // B: attach to the foreground thread, then SetWindowPos with SWP_NOACTIVATE.
-            using (var second = new WidgetSession())
-            {
-                second.Widget.Initialize();
-                IntPtr handle = second.Widget.Handle;
-                IntPtr foreground = GetForegroundWindow();
-                uint foregroundThread = foreground != IntPtr.Zero ? GetWindowThreadProcessId(foreground, out _) : 0;
-                bool attached = foregroundThread != 0 && AttachThreadInput(GetCurrentThreadId(), foregroundThread, true);
-                long before = Style(handle);
-                bool ok = SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010);
-                long after = Style(handle);
-                if (attached)
-                {
-                    _ = AttachThreadInput(GetCurrentThreadId(), foregroundThread, false);
-                }
-
-                report.Append($"B attached={attached} before=0x{before:X} ok={ok} after=0x{after:X} fg={GetForegroundWindow() == handle}; ");
-            }
-
-            // C: SetForegroundWindow on the widget, then SetWindowPos with SWP_NOACTIVATE.
-            using (var third = new WidgetSession())
-            {
-                third.Widget.Initialize();
-                IntPtr handle = third.Widget.Handle;
-                bool foregrounded = SetForegroundWindow(handle);
-                bool isForeground = GetForegroundWindow() == handle;
-                long before = Style(handle);
-                bool ok = SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010);
-                long after = Style(handle);
-                report.Append($"C foregrounded={foregrounded} fg={isForeground} before=0x{before:X} ok={ok} after=0x{after:X}; ");
-            }
-
-            report.Append($"foregroundBefore=0x{foregroundBefore.ToInt64():X} now=0x{GetForegroundWindow().ToInt64():X}");
-
-            throw new Xunit.Sdk.XunitException(report.ToString());
-        });
-
-        static long Style(IntPtr handle) => GetWindowLongPtr(handle, GWL_EXSTYLE).ToInt64();
-    }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-    private static extern uint GetCurrentThreadId();
-
     [Fact]
     public void TopmostIsSetAndClearedFromTheWindowStyles()
     {
@@ -369,26 +276,10 @@ public sealed class TopmostTests
                 return;
             }
 
-            if ((style & WS_EX_TOPMOST) == 0)
-            {
-                var manager = new WindowManager(session.Widget.Handle);
-                bool visible = IsWindowVisible(session.Widget.Handle);
-                _ = GetWindowThreadProcessId(GetForegroundWindow(), out uint foregroundProcess);
-                bool ours = foregroundProcess == (uint)Environment.ProcessId;
-
-                manager.RaiseTopmost();
-                long immediately = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
-                Application.DoEvents();
-                long pumped = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
-
-                manager.RaiseTopmost();
-                long raisedAgain = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
-
-                throw new Xunit.Sdk.XunitException(
-                    $"The clock is not in the topmost band after starting: style 0x{style:X}, window visible {visible}, " +
-                    $"our process owns the foreground {ours}, after RaiseTopmost 0x{immediately:X}, after DoEvents 0x{pumped:X}, " +
-                    $"after a second RaiseTopmost 0x{raisedAgain:X}, handle 0x{session.Widget.Handle.ToInt64():X}.");
-            }
+            // The window is in the topmost band even though another process
+            // owns the foreground window, and without being activated:
+            // WindowManager attaches to the foreground thread for the call.
+            Assert.True((style & WS_EX_TOPMOST) != 0, $"The clock is not in the topmost band after starting: style 0x{style:X}.");
 
             Application.DoEvents();
 

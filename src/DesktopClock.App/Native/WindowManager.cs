@@ -75,11 +75,71 @@ public sealed class WindowManager
         // A topmost window can end up below another topmost window (a player's
         // fullscreen overlay is one). Re-inserting it at HWND_TOPMOST with
         // SWP_NOACTIVATE restores the order without touching keyboard focus.
-        _ = NativeMethods.SetWindowPos(
-            _handle,
-            NativeMethods.HWND_TOPMOST,
-            0, 0, 0, 0,
-            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        SetTopmost(true);
+    }
+
+    /// <summary>Sets or clears WS_EX_TOPMOST from the window styles.</summary>
+    /// <remarks>
+    /// SetWindowPos is subject to the foreground lock: from a process that is
+    /// not the foreground one it returns true and does nothing (measured on the
+    /// CI Windows runner: the style keeps lacking WS_EX_TOPMOST, and another
+    /// SetWindowPos does not help). While a fullscreen player is the foreground
+    /// window this is exactly the situation, which is why the clock fell behind
+    /// video. Attaching to the foreground window's input queue grants the
+    /// permission for this call without activating or focusing anything, and is
+    /// released straight away.
+    /// </remarks>
+    public void SetTopmost(bool topmost)
+    {
+        bool attached = AttachToForegroundThread(out uint foregroundThread);
+
+        try
+        {
+            _ = NativeMethods.SetWindowPos(
+                _handle,
+                topmost ? NativeMethods.HWND_TOPMOST : NativeMethods.HWND_NOTOPMOST,
+                0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        }
+        finally
+        {
+            DetachFromForegroundThread(foregroundThread);
+        }
+    }
+
+    private static bool AttachToForegroundThread(out uint foregroundThread)
+    {
+        foregroundThread = 0;
+        IntPtr foreground = NativeMethods.GetForegroundWindow();
+        if (foreground == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        foregroundThread = NativeMethods.GetWindowThreadProcessId(foreground, out _);
+        uint currentThread = NativeMethods.GetCurrentThreadId();
+        if (foregroundThread == 0 || foregroundThread == currentThread)
+        {
+            // Already the foreground thread: it has the permission already.
+            foregroundThread = 0;
+            return false;
+        }
+
+        if (!NativeMethods.AttachThreadInput(currentThread, foregroundThread, true))
+        {
+            foregroundThread = 0;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void DetachFromForegroundThread(uint foregroundThread)
+    {
+        if (foregroundThread != 0)
+        {
+            _ = NativeMethods.AttachThreadInput(NativeMethods.GetCurrentThreadId(), foregroundThread, false);
+        }
     }
 
     /// <summary>
@@ -125,16 +185,6 @@ public sealed class WindowManager
         }
 
         return false;
-    }
-
-    /// <summary>Sets or clears WS_EX_TOPMOST from the window styles.</summary>
-    public void SetTopmost(bool topmost)
-    {
-        _ = NativeMethods.SetWindowPos(
-            _handle,
-            topmost ? NativeMethods.HWND_TOPMOST : NativeMethods.HWND_NOTOPMOST,
-            0, 0, 0, 0,
-            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
     }
 
     /// <summary>Hides or shows the window without activating it.</summary>
