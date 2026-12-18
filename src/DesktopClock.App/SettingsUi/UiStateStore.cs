@@ -36,7 +36,9 @@ internal sealed class UiStateStore
     public UiStateStore(string dataDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
-        _path = Path.Combine(dataDirectory, FileName);
+
+        // Qualified: the Path property below shadows System.IO.Path in this class.
+        _path = System.IO.Path.Combine(dataDirectory, FileName);
     }
 
     /// <summary>Full path of the window-state file.</summary>
