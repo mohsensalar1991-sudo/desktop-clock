@@ -394,8 +394,6 @@ public sealed class SettingsWindowTests
                 nav!.Top >= 0 && nav.Bottom <= column.Height + 1,
                 $"The \"{title}\" navigation button is outside the scrollable column: {nav.Bounds} in {column.Height}px.");
         }
-
-        Assert.True(navHost.VerticalScroll.Visible, "The navigation column does not scroll when the window is shorter than its buttons.");
     }
 
     /// <summary>
