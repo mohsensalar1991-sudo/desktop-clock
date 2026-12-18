@@ -267,15 +267,16 @@ public sealed class SettingsWindowTests
             session.Window.ShowPage();
             Pump();
 
+            // The smallest size the user can drag the window to is its minimum.
             session.Window.Size = session.Window.MinimumSize;
             Pump();
             AssertNavigationButtonsLayOut(session.Window);
 
-            // WinForms keeps the form at least at MinimumSize, so this asks for
-            // the smallest size the window can have.
+            // Smaller still (a program can set it, a drag cannot): the
+            // navigation column scrolls rather than losing a button.
             session.Window.ClientSize = new Size(300, 200);
             Pump();
-            AssertNavigationButtonsLayOut(session.Window);
+            AssertNavigationScrollsToEveryButton(session.Window);
         });
     }
 
@@ -370,6 +371,32 @@ public sealed class SettingsWindowTests
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>
+    /// When the window is shorter than its buttons, the navigation column
+    /// scrolls: every button is inside the column's scrollable extent.
+    /// </summary>
+    private static void AssertNavigationScrollsToEveryButton(Form window)
+    {
+        Panel pageHost = FindPageHost(window);
+        Panel? navHost = Descendants(window)
+            .OfType<Panel>()
+            .FirstOrDefault(panel => panel.AutoScroll && !ReferenceEquals(panel, pageHost));
+        Assert.True(navHost is not null, "The settings window has no navigation column to scroll.");
+
+        Control column = navHost!.Controls[0];
+
+        foreach (string title in SettingsWindow.PageTitles)
+        {
+            Button? nav = FindButton(column, title);
+            Assert.True(nav is not null, $"There is no navigation button for \"{title}\".");
+            Assert.True(
+                nav!.Top >= 0 && nav.Bottom <= column.Height + 1,
+                $"The \"{title}\" navigation button is outside the scrollable column: {nav.Bounds} in {column.Height}px.");
+        }
+
+        Assert.True(navHost.VerticalScroll.Visible, "The navigation column does not scroll when the window is shorter than its buttons.");
+    }
 
     /// <summary>
     /// Every navigation button is visible, has a usable size, sits inside the
