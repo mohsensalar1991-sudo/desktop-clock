@@ -202,7 +202,13 @@ public sealed class HotkeyMessageTests
         {
             using var window = new MessageWindow();
             using var hotkeys = new HotkeyManager(window.Handle);
-            hotkeys.Apply(DefaultSettings.Create().Hotkeys);
+            var settings = DefaultSettings.Create();
+            hotkeys.Apply(settings.Hotkeys);
+
+            // The default configuration must bind show/hide, or this test proves
+            // nothing; assert the premise rather than assuming it.
+            Assert.True(settings.Hotkeys.ShowHide.Enabled);
+            Assert.False(settings.Hotkeys.ShowHide.IsEmpty);
 
             var filter = new HotkeyMessageFilter(hotkeys);
             var message = Message.Create(window.Handle, WM_HOTKEY, new IntPtr(HotkeyManager.HotkeyShowHide), IntPtr.Zero);
@@ -212,11 +218,35 @@ public sealed class HotkeyMessageTests
 
             bool handled = filter.PreFilterMessage(ref message);
 
-            // With the default settings the show/hide hotkey is enabled, so the
-            // filter claims it. If the calendar/defaults ever disable it, the test
-            // must say so rather than silently pass.
-            Assert.True(handled, "The filter did not claim a WM_HOTKEY for a registered hotkey.");
-            Assert.Equal(1, fired);
+            // Whether Windows granted the combination depends on what the runner
+            // already owns, so the assertion is conditional on the registration.
+            bool registered = hotkeys.Failures.Count == 0;
+            if (registered)
+            {
+                Assert.True(handled, "The filter did not claim a WM_HOTKEY for a registered hotkey.");
+                Assert.Equal(1, fired);
+            }
+            else
+            {
+                Assert.False(handled, "A hotkey that Windows refused must not be claimed.");
+                Assert.Equal(0, fired);
+            }
+        });
+    }
+
+    [Fact]
+    public void ANothingRegisteredIsNeverClaimed()
+    {
+        RunOnSta(() =>
+        {
+            using var window = new MessageWindow();
+            using var hotkeys = new HotkeyManager(window.Handle);
+
+            // No Apply: nothing is registered, so nothing may be claimed.
+            var filter = new HotkeyMessageFilter(hotkeys);
+            var message = Message.Create(window.Handle, WM_HOTKEY, new IntPtr(HotkeyManager.HotkeyShowHide), IntPtr.Zero);
+
+            Assert.False(filter.PreFilterMessage(ref message));
         });
     }
 

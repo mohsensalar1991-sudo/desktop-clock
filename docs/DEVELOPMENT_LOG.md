@@ -5,6 +5,91 @@ defect and its cause.
 
 ---
 
+## 2026-12 — v1.0.0 start-up crash: "Window class name is not valid"
+
+**Symptom.** On a real Windows 11 machine the released EXE died during start-up:
+
+```
+Win32Exception: Window class name is not valid.
+  at System.Windows.Forms.NativeWindow.WindowClass.RegisterClass()
+  at System.Windows.Forms.NativeWindow.WindowClass.FindOrCreate(String className, WNDCLASS_STYLES classStyle)
+  at System.Windows.Forms.NativeWindow.CreateHandle(CreateParams cp)
+  at System.Windows.Forms.Control.CreateHandle()
+  at System.Windows.Forms.Form.CreateHandle()
+  at System.Windows.Forms.Form.get_Handle()
+  at DesktopClock.App.Widget.WidgetForm..ctor(...)
+```
+
+**Cause.** `WidgetForm.CreateParams` did this:
+
+```csharp
+parameters.ClassName = AppEnvironment.ClassName;   // "DesktopClockWidgetWindow"
+```
+
+`CreateParams.ClassName` is **not** a label for a new window. It names an
+*already registered* class to derive from. Verified against the shipped
+`dotnet/winforms` source, `NativeWindow.WindowClass.RegisterClass`:
+
+```csharp
+fixed (char* n = localClassName)
+{
+    if (!PInvoke.GetClassInfo(HINSTANCE.Null, n, &windowClass))
+    {
+        throw new Win32Exception(Marshal.GetLastWin32Error(), SR.InvalidWndClsName);
+    }
+}
+```
+
+`GetClassInfo` on a name nobody registered fails, and that becomes the exception
+above. So the override beneath it — the tool-window, layered and no-activate
+styles — never ran, and the program never started at all. The styles were never
+the problem; the class name assignment above them was.
+
+**Why the tests did not catch it.** The core suite has no Windows desktop and
+cannot create an HWND, and the Windows job built and published the EXE but never
+launched it. A program that crashes on every start can still compile, pass 138
+unit tests and publish cleanly. That gap is now closed by a Windows-only UI test
+project that creates the real window.
+
+**Fix.** The `ClassName` assignment is gone; the widget keeps the class WinForms
+registers and sets only its extended styles. Nothing else about the window
+changes: it is still a layered, non-activating tool window with no taskbar or
+Alt+Tab entry.
+
+**The same string was also the single-instance mechanism**, and it could not have
+worked either: `FindWindow("DesktopClockWidgetWindow", null)` would have found
+nothing even if the window had been created, so a second launch never reached the
+first. The two jobs are now separate:
+
+| Job | Mechanism |
+|---|---|
+| Exclusion | Named mutex, `Local\DesktopClock.<FNV-1a of the data folder>` — `InstanceIdentity` |
+| Hand-over | `RegisterWindowMessage("DesktopClock.Application.ShowSettings")`, posted to the widget found by its caption |
+
+The mutex is created **unowned** and then acquired with a bounded wait. The first
+version created it pre-owned, which tells a second process it is a duplicate
+before it knows whether the first one actually kept the mutex, and never notices an
+owner that died. A single `WaitOne` settles both, and `AbandonedMutexException`
+means "take over", not "refuse to start".
+
+**Two more defects on the same path, found while fixing it:**
+
+1. `WM_HOTKEY` was handled in the widget's `WndProc`. `RegisterHotKey` posts that
+   message to the *thread's* queue, not to the window, so it never arrived and no
+   global shortcut could ever fire. The registration worked; the delivery did not.
+   A `HotkeyMessageFilter` (`IMessageFilter`) now routes it.
+2. `Directory.Build.props` contained no `<Version>` elements at all, so the
+   comment promising that `tools/Set-Version.ps1` rewrites them was false — the
+   script's regexes matched nothing and the EXE carried the SDK's default version.
+   The properties now exist and are set to 1.0.1.
+
+**Release safety.** The workflow's "publish from main" step uploaded to a
+hard-coded `v1.0.0`, so the next push would have overwritten the shipped release
+with a build of a different version. It now targets `v1.0.1`; v1.0.0 is left
+untouched.
+
+---
+
 ## 2026-09 — Calendar boundary defect
 
 **Symptom.** Five tests failed in the Gregorian→Jalali direction.

@@ -31,7 +31,13 @@ public static class InstanceIdentity
 
         // Trailing separator and letter case must not change the identity: the
         // same folder written two ways is still the same installation.
-        string normalised = dataDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+        //
+        // Both separators are listed literally rather than via Path.DirectorySeparatorChar,
+        // because that property is '/’ on a non-Windows host: the same Windows path
+        // would then hash differently depending on which OS computed it, and the
+        // identity has to be a property of the path, not of the machine that reads it.
+        string normalised = dataDirectory
+            .TrimEnd('\\', '/')
             .ToLowerInvariant();
 
         // FNV-1a, 32 bit: tiny, deterministic and dependency-free. A collision

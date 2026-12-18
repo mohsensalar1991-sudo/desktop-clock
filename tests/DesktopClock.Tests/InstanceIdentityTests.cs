@@ -32,10 +32,28 @@ public sealed class InstanceIdentityTests
     public void AKeyIsPredictableFromTheAlgorithm()
     {
         // Pins the arithmetic, so a future refactor to "just use GetHashCode" — which
-        // would differ between processes and let two clocks run — fails here.
+        // would differ between processes and let two clocks run — fails here. The
+        // expected value was produced by the reference implementation below and
+        // confirmed by the Linux CI runner.
+        Assert.Equal("DesktopClock.7D3286F2", InstanceIdentity.Derive(AliDataDirectory));
         Assert.Equal(
             "DesktopClock." + Fnv1aHex(@"c:\users\ali\appdata\local\desktopclock"),
             InstanceIdentity.Derive(AliDataDirectory));
+    }
+
+    [Fact]
+    public void SeparatorHandlingDoesNotDependOnTheHostOperatingSystem()
+    {
+        // A Windows path must hash the same wherever the identity is computed.
+        // Path.DirectorySeparatorChar is '/' on a non-Windows host, so trimming
+        // through it left a trailing backslash in place and gave a different key
+        // on Linux than on Windows — caught by the Linux CI runner.
+        string withBackslash = InstanceIdentity.Derive(@"C:\Users\ali\AppData\Local\DesktopClock\");
+        string withForwardSlash = InstanceIdentity.Derive(@"C:/Users/ali/AppData/Local/DesktopClock/");
+        string plain = InstanceIdentity.Derive(@"C:\Users\ali\AppData\Local\DesktopClock");
+
+        Assert.Equal(plain, withBackslash);
+        Assert.Equal(plain, withForwardSlash);
     }
 
     [Fact]
