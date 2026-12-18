@@ -5,4 +5,4 @@
 # Each stage of v1.0.3 names its checkpoint tag here; the backup tag below
 # keeps the exact v1.0.2 release commit recoverable.
 backup/v1.0.2-stable 43461db7f41ff2c6f86970187d5f3a9b2c2f0b7d
-checkpoint/v1.0.3-stage-3a-language-selection HEAD
+checkpoint/v1.0.3-stage-3b-persian-rtl HEAD

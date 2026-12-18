@@ -766,6 +766,296 @@ public sealed class SettingsWindowTests
         return null;
     }
 
+    // ------------------------------------------------- stage 3B: layout direction
+
+    [Fact]
+    public void EnglishOpensLeftToRight()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+            AssertNoErrors(session);
+
+            Assert.Equal(RightToLeft.No, session.Window.RightToLeft);
+            Assert.False(session.Window.RightToLeftLayout, "RightToLeftLayout must stay false: the layout is placed explicitly.");
+
+            (Panel nav, Panel page) = FindHosts(session.Window);
+            Assert.True(nav.Left < page.Left, $"The navigation column is not left of the page: {nav.Bounds} / {page.Bounds}.");
+
+            Button? general = FindNavButton(session.Window, "General");
+            Assert.NotNull(general);
+            Assert.Equal(ContentAlignment.MiddleLeft, general!.TextAlign);
+            Assert.Equal(Scaled(14, session.Window), general.Padding.Left);
+            Assert.Equal(0, general.Padding.Right);
+
+            Label heading = CurrentHeadingLabel(session.Window);
+            Assert.Equal(RightToLeft.No, heading.RightToLeft);
+        });
+    }
+
+    [Fact]
+    public void PersianOpensRightToLeft()
+    {
+        RunOnSta(() =>
+        {
+            string folder = CreatePersianFolder();
+            try
+            {
+                using var session = new SettingsSession(folder);
+                session.Window.ShowPage();
+                Pump();
+                AssertNoErrors(session);
+
+                Assert.Equal(RightToLeft.Yes, session.Window.RightToLeft);
+                Assert.False(session.Window.RightToLeftLayout, "RightToLeftLayout must stay false: the layout is placed explicitly.");
+
+                (Panel nav, Panel page) = FindHosts(session.Window);
+                Assert.True(nav.Left > page.Left, $"The navigation column is not right of the page: {nav.Bounds} / {page.Bounds}.");
+
+                // The sidebar is the rightmost column: its right edge meets the window's right edge.
+                Rectangle navInWindow = session.Window.RectangleToClient(nav.RectangleToScreen(nav.ClientRectangle));
+                Assert.True(
+                    Math.Abs(navInWindow.Right - session.Window.ClientSize.Width) <= 2,
+                    $"The navigation column does not meet the right edge: {navInWindow} in {session.Window.ClientSize}.");
+
+                Button? general = FindNavButton(session.Window, "General");
+                Assert.NotNull(general);
+                Assert.Equal(ContentAlignment.MiddleRight, general!.TextAlign);
+                Assert.Equal(Scaled(14, session.Window), general.Padding.Right);
+                Assert.Equal(0, general.Padding.Left);
+
+                Label heading = CurrentHeadingLabel(session.Window);
+                Assert.Equal(Strings.Get(Language.Persian, "page.general.title"), heading.Text);
+                Assert.Equal(RightToLeft.Yes, heading.RightToLeft);
+
+                CheckBox? check = FindCheckBox(session.Window, Strings.Get(Language.Persian, "general.showClock"));
+                Assert.NotNull(check);
+                Assert.Equal(RightToLeft.Yes, check!.RightToLeft);
+
+                ComboBox? combo = session.Window.LanguageCombo;
+                Assert.NotNull(combo);
+                Assert.Equal(RightToLeft.Yes, combo!.RightToLeft);
+            }
+            finally
+            {
+                DeleteFolder(folder);
+            }
+        });
+    }
+
+    [Fact]
+    public void SwitchingTheLanguageMovesTheSidebar()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+            AssertNoErrors(session);
+
+            Size size = session.Window.ClientSize;
+            (Panel nav, Panel page) = FindHosts(session.Window);
+            Assert.True(nav.Left < page.Left);
+
+            SelectLanguage(session.Window, Language.Persian);
+            AssertNoErrors(session);
+            (nav, page) = FindHosts(session.Window);
+            Assert.Equal(RightToLeft.Yes, session.Window.RightToLeft);
+            Assert.True(nav.Left > page.Left, "The navigation column did not move to the right in Persian.");
+            Assert.True(
+                Math.Abs(session.Window.ClientSize.Width - size.Width) <= 2
+                && Math.Abs(session.Window.ClientSize.Height - size.Height) <= 2,
+                $"The window changed size on the language switch: {size} -> {session.Window.ClientSize}.");
+
+            Button? general = FindNavButton(session.Window, "General");
+            Assert.NotNull(general);
+            Assert.Equal(ContentAlignment.MiddleRight, general!.TextAlign);
+            Assert.Equal(Scaled(14, session.Window), general.Padding.Right);
+
+            SelectLanguage(session.Window, Language.English);
+            AssertNoErrors(session);
+            (nav, page) = FindHosts(session.Window);
+            Assert.Equal(RightToLeft.No, session.Window.RightToLeft);
+            Assert.True(nav.Left < page.Left, "The navigation column did not move back to the left in English.");
+
+            general = FindNavButton(session.Window, "General");
+            Assert.NotNull(general);
+            Assert.Equal(ContentAlignment.MiddleLeft, general!.TextAlign);
+        });
+    }
+
+    [Fact]
+    public void TheFooterMirrorsItsButtons()
+    {
+        RunOnSta(() =>
+        {
+            using var session = new SettingsSession();
+            session.Window.ShowPage();
+            Pump();
+            AssertNoErrors(session);
+
+            AssertFooterOrder(session.Window, Language.English);
+
+            SelectLanguage(session.Window, Language.Persian);
+            AssertNoErrors(session);
+            AssertFooterOrder(session.Window, Language.Persian);
+
+            SelectLanguage(session.Window, Language.English);
+            AssertFooterOrder(session.Window, Language.English);
+        });
+    }
+
+    [Fact]
+    public void EveryNavigationButtonStaysVisibleInPersian()
+    {
+        RunOnSta(() =>
+        {
+            string folder = CreatePersianFolder();
+            try
+            {
+                using var session = new SettingsSession(folder);
+                session.Window.ShowPage();
+                Pump();
+                AssertNoErrors(session);
+
+                AssertNavigationButtonsLayOut(session.Window);
+
+                session.Window.Size = session.Window.MinimumSize;
+                Pump();
+                AssertNavigationButtonsLayOut(session.Window);
+
+                session.Window.ClientSize = new Size(300, 200);
+                Pump();
+                AssertNavigationScrollsToEveryButton(session.Window);
+            }
+            finally
+            {
+                DeleteFolder(folder);
+            }
+        });
+    }
+
+    [Fact]
+    public void TheComboBoxDropDownsAreWideEnough()
+    {
+        RunOnSta(() =>
+        {
+            string folder = CreatePersianFolder();
+            try
+            {
+                using var session = new SettingsSession(folder);
+                session.Window.ShowPage();
+                Pump();
+                AssertNoErrors(session);
+
+                foreach (string title in SettingsWindow.PageTitles)
+                {
+                    session.Window.ShowPage(title);
+                    Pump();
+                    AssertNoErrors(session);
+
+                    Control page = CurrentPage(session.Window);
+                    foreach (ComboBox combo in Descendants(page).OfType<ComboBox>().Where(control => control.Visible))
+                    {
+                        Assert.True(
+                            combo.DropDownWidth >= combo.Width,
+                            $"A combo box on \"{title}\" has a drop-down narrower than the box.");
+
+                        foreach (object item in combo.Items)
+                        {
+                            string text = combo.GetItemText(item);
+                            int needed = TextRenderer.MeasureText(text, combo.Font).Width;
+                            Assert.True(
+                                combo.DropDownWidth >= needed,
+                                $"The drop-down of a combo box on \"{title}\" cuts \"{text}\": {combo.DropDownWidth}px for {needed}px.");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                DeleteFolder(folder);
+            }
+        });
+    }
+
+    [Fact]
+    public void ThePersianTextsMeasureInTheUiFont()
+    {
+        foreach (string key in Strings.KeysFor(Language.Persian))
+        {
+            string text = Strings.Get(Language.Persian, key);
+            Size measured = TextRenderer.MeasureText(text, Theme.Body);
+
+            Assert.True(
+                measured.Width > 0 && measured.Height > 0,
+                $"The Persian text of \"{key}\" does not measure in the UI font: \"{text}\".");
+        }
+    }
+
+    private static void AssertFooterOrder(SettingsWindow window, Language language)
+    {
+        Button? cancel = FindButton(window, Strings.Get(language, "footer.cancel"));
+        Button? apply = FindButton(window, Strings.Get(language, "footer.apply"));
+        Button? ok = FindButton(window, Strings.Get(language, "footer.ok"));
+
+        Assert.NotNull(cancel);
+        Assert.NotNull(apply);
+        Assert.NotNull(ok);
+
+        // The three buttons are siblings in the footer, so their Left values compare directly.
+        if (language == Language.Persian)
+        {
+            Assert.True(ok!.Left < apply!.Left, "OK is not left of Apply in Persian.");
+            Assert.True(apply.Left < cancel!.Left, "Apply is not left of Cancel in Persian.");
+        }
+        else
+        {
+            Assert.True(cancel!.Left < apply!.Left, "Cancel is not left of Apply in English.");
+            Assert.True(apply.Left < ok!.Left, "Apply is not left of OK in English.");
+        }
+    }
+
+    private static (Panel NavHost, Panel PageHost) FindHosts(Form window)
+    {
+        Panel pageHost = FindPageHost(window);
+        Panel? navHost = Descendants(window)
+            .OfType<Panel>()
+            .FirstOrDefault(panel => panel.AutoScroll && !ReferenceEquals(panel, pageHost));
+
+        Assert.True(navHost is not null, "The settings window has no navigation column.");
+        return (navHost!, pageHost);
+    }
+
+    private static Label CurrentHeadingLabel(SettingsWindow window) =>
+        Descendants(CurrentPage(window)).OfType<Label>().First(label => label.Visible);
+
+    private static int Scaled(int dip, Form window) =>
+        (int)Math.Round(dip * window.DeviceDpi / 96.0);
+
+    private static string CreatePersianFolder()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "DesktopClockUiTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(
+            Path.Combine(folder, UiStateStore.FileName),
+            "{\"version\": 1, \"language\": \"fa\"}");
+        return folder;
+    }
+
+    private static void DeleteFolder(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
     // ------------------------------------------------------------- helpers
 
     private const int WM_EXITSIZEMOVE = 0x0232;

@@ -217,8 +217,9 @@ internal sealed class CardPanel : Panel
 }
 
 /// <summary>
-/// A slider with a numeric readout on its right, used for every size, opacity
-/// and spacing setting.
+/// A slider with a numeric readout beside it, used for every size, opacity and
+/// spacing setting. English puts the track on the left and the readout on the
+/// right; Persian puts the readout on the left and the track on the right.
 /// </summary>
 internal sealed class ValueSlider : Panel
 {
@@ -227,12 +228,12 @@ internal sealed class ValueSlider : Panel
     private readonly string _suffix;
     private readonly double _divisor;
 
-    public ValueSlider(double minimum, double maximum, double value, string suffix, Action<double> onChange, bool integral = true, float scale = 1f)
+    public ValueSlider(double minimum, double maximum, double value, string suffix, Action<double> onChange, bool integral = true, int dpi = 96, bool rtl = false)
     {
         _suffix = suffix;
         _divisor = integral ? 1 : 10;
-        float factor = scale > 0.1f ? scale : 1f;
-        int Px(int value) => (int)Math.Round(value * factor);
+        int Px(int dip) => SettingsWindowMetrics.Px(dip, dpi);
+        SettingsLayoutMetrics.SliderPlacement placement = SettingsLayoutMetrics.Slider(dpi, rtl);
 
         BackColor = Color.Transparent;
         Height = Px(34);
@@ -247,17 +248,20 @@ internal sealed class ValueSlider : Panel
             SmallChange = 1,
             LargeChange = Math.Max(1, (int)Math.Round((maximum - minimum) * _divisor / 10)),
             AutoSize = false,
-            Height = Px(30),
-            Width = Px(220),
-            Location = new Point(0, 0),
+            Height = Px(SettingsLayoutMetrics.SliderTrackHeight),
+            Width = placement.TrackWidth,
+            Location = new Point(placement.TrackX, 0),
         };
 
         _readout = new Label
         {
             AutoSize = false,
-            Width = Px(68),
-            Height = Px(24),
-            Location = new Point(Px(226), Px(4)),
+            Width = placement.ReadoutWidth,
+            Height = Px(SettingsLayoutMetrics.SliderReadoutHeight),
+            Location = new Point(placement.ReadoutX, Px(SettingsLayoutMetrics.SliderReadoutOffsetY)),
+
+            // The label mirrors its alignment in a right-to-left parent, so the
+            // text stays at the outer edge of the control in both directions.
             TextAlign = ContentAlignment.MiddleRight,
             Font = Theme.Small,
             ForeColor = Theme.Muted,
@@ -291,12 +295,17 @@ internal sealed class ColorSwatchButton : Button
 {
     private string _hex;
 
-    public ColorSwatchButton(string hex)
+    public ColorSwatchButton(string hex, bool rtl = false)
     {
         _hex = ColorUtil.ToHex(ColorUtil.ParseOr(hex, 0xFFFFFFFF));
         Width = 130;
         Height = 28;
-        TextAlign = ContentAlignment.MiddleLeft;
+
+        // The hex text is Latin, and the swatch is placed explicitly for each
+        // direction, so the button does not let WinForms mirror it again:
+        // English puts the swatch on the left, Persian on the right.
+        RightToLeft = RightToLeft.No;
+        TextAlign = rtl ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderColor = Theme.Divider;
         BackColor = Theme.Card;
@@ -304,7 +313,7 @@ internal sealed class ColorSwatchButton : Button
         Font = Theme.Body;
         Padding = new Padding(28, 0, 0, 0);
         Cursor = Cursors.Hand;
-        ImageAlign = ContentAlignment.MiddleLeft;
+        ImageAlign = rtl ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
         UpdateVisual();
     }
 
@@ -397,6 +406,11 @@ internal sealed class HotkeyBox : TextBox
         Text = display;
         ShortcutsEnabled = false;
         Cursor = Cursors.Hand;
+
+        // A key combination (Ctrl+Alt+H) is Latin technical text: it keeps its
+        // left-to-right order and centre alignment in both interface
+        // languages.
+        RightToLeft = RightToLeft.No;
         TextAlign = HorizontalAlignment.Center;
         BackColor = Theme.Field;
         ForeColor = Theme.Text;
@@ -486,23 +500,35 @@ internal sealed class HotkeyBox : TextBox
     }
 }
 
-/// <summary>Navigation entry: a glyph plus a caption, highlighted when selected.</summary>
+/// <summary>
+/// Navigation entry: a glyph plus a caption, highlighted when selected.
+/// English puts the caption and the accent bar on the left and the glyph on
+/// the right; Persian puts the caption and the accent bar on the right and the
+/// glyph on the left.
+/// </summary>
 internal sealed class NavButton : Button
 {
     private readonly string _glyph;
+    private readonly bool _rtl;
     private bool _selected;
 
-    public NavButton(string glyph, string caption, string pageTitle)
+    public NavButton(string glyph, string caption, string pageTitle, bool rtl, Padding padding)
     {
         _glyph = glyph;
+        _rtl = rtl;
         PageTitle = pageTitle;
         Text = caption;
         Width = 186;
         Height = 38;
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
-        TextAlign = ContentAlignment.MiddleLeft;
-        Padding = new Padding(14, 0, 0, 0);
+
+        // Placed explicitly for each direction (the caption and padding scaled
+        // by the caller), so the button does not let WinForms mirror its
+        // caption a second time.
+        RightToLeft = RightToLeft.No;
+        TextAlign = rtl ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        Padding = padding;
         Font = Theme.Body;
         Cursor = Cursors.Hand;
         ForeColor = Theme.Muted;
@@ -533,19 +559,26 @@ internal sealed class NavButton : Button
     {
         base.OnPaint(e);
 
-        // A flat button has no selection state of its own, so a left accent bar is
-        // the indicator. The glyph is drawn separately from the caption.
+        // A flat button has no selection state of its own, so an accent bar on
+        // the leading edge is the indicator: the left edge in English, the
+        // right edge in Persian. The glyph sits at the opposite end.
         if (_selected)
         {
             using var brush = new SolidBrush(Theme.Accent);
-            e.Graphics.FillRectangle(brush, new Rectangle(0, 6, 3, Height - 12));
+            e.Graphics.FillRectangle(
+                brush,
+                _rtl
+                    ? new Rectangle(Math.Max(0, Width - 3), 6, 3, Height - 12)
+                    : new Rectangle(0, 6, 3, Height - 12));
         }
 
         TextRenderer.DrawText(
             e.Graphics,
             _glyph,
             _glyphFont ??= new Font("Segoe MDL2 Assets", 10f),
-            new Rectangle(Width - 30, 0, 24, Height),
+            _rtl
+                ? new Rectangle(6, 0, 24, Height)
+                : new Rectangle(Width - 30, 0, 24, Height),
             _selected ? Theme.Accent : Theme.Muted,
             TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
     }

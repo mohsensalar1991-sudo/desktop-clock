@@ -51,7 +51,6 @@ public sealed class SettingsWindow : Form
     private const int NavButtonWidth = SettingsWindowMetrics.NavButtonWidth;
     private const int NavButtonHeight = SettingsWindowMetrics.NavButtonHeight;
     private const int FooterHeight = SettingsWindowMetrics.FooterHeight;
-    private const int RowGap = 12;
 
     private const string GeneralPage = "General";
     private const string AppearancePage = "Appearance";
@@ -222,6 +221,9 @@ public sealed class SettingsWindow : Form
 
     /// <summary>A visible string of the interface with its <c>{0}</c> arguments filled in.</summary>
     private string F(string key, params object[] arguments) => Strings.Format(_language, key, arguments);
+
+    /// <summary>True when the interface reads right to left (Persian).</summary>
+    private bool Rtl => _language == Language.Persian;
 
     /// <summary>The text the user sees for a page: its heading and its navigation button.</summary>
     private string PageCaption(string title)
@@ -472,6 +474,12 @@ public sealed class SettingsWindow : Form
 
     private void BuildWindow()
     {
+        // The reading direction belongs to the language: Persian right to
+        // left, English left to right. The geometry is placed explicitly in
+        // each layout below; RightToLeftLayout stays false so WinForms does
+        // not mirror anything a second time.
+        RightToLeft = Rtl ? RightToLeft.Yes : RightToLeft.No;
+
         try
         {
             BuildShell();
@@ -507,10 +515,26 @@ public sealed class SettingsWindow : Form
             BackColor = Theme.Page,
             Margin = new Padding(0),
             Padding = new Padding(0),
+
+            // The columns are placed explicitly below for each direction; the
+            // table itself stays left-to-right so WinForms does not mirror
+            // them a second time.
+            RightToLeft = RightToLeft.No,
         };
 
-        _root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Px(NavWidth)));
-        _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        // Persian puts the navigation column on the right and the page on the
+        // left; English keeps the navigation on the left.
+        if (Rtl)
+        {
+            _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            _root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Px(NavWidth)));
+        }
+        else
+        {
+            _root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Px(NavWidth)));
+            _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        }
+
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, Px(FooterHeight)));
 
@@ -524,6 +548,7 @@ public sealed class SettingsWindow : Form
             // A scrollbar only appears when the display is too short even for
             // the minimum button height; otherwise every button fits outright.
             AutoScroll = true,
+            RightToLeft = Rtl ? RightToLeft.Yes : RightToLeft.No,
         };
 
         _navStack = new StackPanel
@@ -543,14 +568,15 @@ public sealed class SettingsWindow : Form
             Margin = new Padding(0),
             Padding = new Padding(0),
             AutoScroll = true,
+            RightToLeft = Rtl ? RightToLeft.Yes : RightToLeft.No,
         };
 
         _pageHost.Resize += (_, _) => LayoutPage();
 
         _footer = BuildFooter();
 
-        _root.Controls.Add(_navHost, 0, 0);
-        _root.Controls.Add(_pageHost, 1, 0);
+        _root.Controls.Add(_navHost, Rtl ? 1 : 0, 0);
+        _root.Controls.Add(_pageHost, Rtl ? 0 : 1, 0);
         _root.Controls.Add(_footer, 0, 1);
         _root.SetColumnSpan(_footer, 2);
 
@@ -593,7 +619,7 @@ public sealed class SettingsWindow : Form
         close.Click += (_, _) => Close();
 
         var buttonRow = new Panel { BackColor = Color.Transparent, Width = width, Height = close.Height + Px(4) };
-        close.SetBounds(0, 0, close.Width, close.Height);
+        close.SetBounds(Rtl ? Math.Max(0, width - close.Width) : 0, 0, close.Width, close.Height);
         buttonRow.Controls.Add(close);
         page.Controls.Add(buttonRow);
 
@@ -608,6 +634,7 @@ public sealed class SettingsWindow : Form
             BackColor = Theme.Card,
             Margin = new Padding(0),
             Padding = new Padding(0),
+            RightToLeft = Rtl ? RightToLeft.Yes : RightToLeft.No,
         };
 
         _statusText = new Label
@@ -650,22 +677,29 @@ public sealed class SettingsWindow : Form
             return;
         }
 
-        int padding = Px(16);
-        int gap = Px(8);
         int height = _footer.ClientSize.Height > 0 ? _footer.ClientSize.Height : Px(FooterHeight);
-        int right = (_footer.ClientSize.Width > 0
+        int width = _footer.ClientSize.Width > 0
             ? _footer.ClientSize.Width
-            : ClientSize.Width > 0 ? ClientSize.Width : Px(SettingsWindowMetrics.DesiredWidth)) - padding;
+            : ClientSize.Width > 0 ? ClientSize.Width : Px(SettingsWindowMetrics.DesiredWidth);
 
-        for (int index = _footerButtons.Count - 1; index >= 0; index--)
+        // English packs the buttons from the right edge (OK rightmost); Persian
+        // packs them from the left edge (OK leftmost) with the status text on
+        // the right. The status label keeps its mirrored alignment, so its
+        // text sits at the outer edge in both directions.
+        int buttonHeight = Px(SettingsLayoutMetrics.FooterButtonHeight);
+        int[] widths = [.. _footerButtons.Select(button => button.Width)];
+        SettingsLayoutMetrics.FooterPlacement placement = SettingsLayoutMetrics.Footer(_dpi, width, widths, Rtl);
+
+        for (int index = 0; index < _footerButtons.Count; index++)
         {
-            Button button = _footerButtons[index];
-            int buttonHeight = Px(30);
-            button.SetBounds(right - button.Width, (height - buttonHeight) / 2, button.Width, buttonHeight);
-            right -= button.Width + gap;
+            _footerButtons[index].SetBounds(
+                placement.ButtonX[index],
+                (height - buttonHeight) / 2,
+                widths[index],
+                buttonHeight);
         }
 
-        _statusText.SetBounds(padding, 0, Math.Max(0, right - gap - padding), height);
+        _statusText.SetBounds(placement.StatusX, 0, placement.StatusWidth, height);
     }
 
     private void BuildNavigation()
@@ -680,11 +714,15 @@ public sealed class SettingsWindow : Form
 
         foreach (var (title, captionKey, glyph, _) in Pages)
         {
-            var button = new NavButton(glyph, T(captionKey), title)
+            var button = new NavButton(
+                glyph,
+                T(captionKey),
+                title,
+                Rtl,
+                Rtl ? Pad(0, 0, 14, 0) : Pad(14, 0, 0, 0))
             {
                 Width = Px(NavButtonWidth),
                 Height = Px(NavButtonHeight),
-                Padding = Pad(14, 0, 0, 0),
                 Selected = title == _selectedPage,
             };
 
@@ -905,15 +943,12 @@ public sealed class SettingsWindow : Form
         return card;
     }
 
-    /// <summary>A caption and hint on the left and one control on the right.</summary>
+    /// <summary>A caption and hint on one side and one control on the other.</summary>
     private void Row(CardPanel card, string label, string? hint, Control control)
     {
-        int inner = Math.Max(Px(240), card.InnerWidth);
-        int gap = Px(RowGap);
-        int controlWidth = control.Width > 0
-            ? Math.Min(control.Width, Math.Max(Px(140), inner - Px(120)))
-            : Px(180);
-        int labelWidth = Math.Max(Px(96), inner - controlWidth - gap);
+        int inner = Math.Max(Px(SettingsLayoutMetrics.MinRowWidth), card.InnerWidth);
+        SettingsLayoutMetrics.RowPlacement placement = SettingsLayoutMetrics.Row(_dpi, card.InnerWidth, control.Width, Rtl);
+        int labelWidth = placement.LabelWidth;
 
         int labelHeight = MeasureTextHeight(label, labelWidth, Theme.Body);
         int hintHeight = string.IsNullOrEmpty(hint) ? 0 : MeasureTextHeight(hint, labelWidth, Theme.Small);
@@ -937,10 +972,12 @@ public sealed class SettingsWindow : Form
             labels.Controls.Add(TextBlock(hint!, Theme.Small, Theme.Muted, labelWidth));
         }
 
-        labels.SetBounds(0, 0, labelWidth, labels.ContentHeight);
+        // English: the label block on the left, the control on the right.
+        // Persian: the control on the left, the label block on the right.
+        labels.SetBounds(placement.LabelX, 0, labelWidth, labels.ContentHeight);
         labels.ArrangeChildren();
 
-        control.SetBounds(labelWidth + gap, 0, controlWidth, controlHeight);
+        control.SetBounds(placement.ControlX, 0, placement.ControlWidth, controlHeight);
         row.Controls.Add(labels);
         row.Controls.Add(control);
 
@@ -963,7 +1000,8 @@ public sealed class SettingsWindow : Form
     {
         int width = Math.Max(Px(200), card.InnerWidth);
         int checkHeight = Px(26);
-        int hintHeight = string.IsNullOrEmpty(hint) ? 0 : MeasureTextHeight(hint, width - Px(22), Theme.Small);
+        SettingsLayoutMetrics.CheckHintPlacement hintPlacement = SettingsLayoutMetrics.CheckHint(_dpi, width, Rtl);
+        int hintHeight = string.IsNullOrEmpty(hint) ? 0 : MeasureTextHeight(hint, hintPlacement.Width, Theme.Small);
         int blockHeight = checkHeight + (hintHeight > 0 ? Px(2) + hintHeight : 0) + Px(8);
 
         var block = new Panel
@@ -991,8 +1029,10 @@ public sealed class SettingsWindow : Form
 
         if (hintHeight > 0)
         {
-            Label hintLabel = TextBlock(hint!, Theme.Small, Theme.Muted, width - Px(22));
-            hintLabel.SetBounds(Px(22), checkHeight + Px(2), width - Px(22), hintHeight);
+            // Inset 22 px from the left in English and from the right in
+            // Persian, so the hint lines up with the check box's text.
+            Label hintLabel = TextBlock(hint!, Theme.Small, Theme.Muted, hintPlacement.Width);
+            hintLabel.SetBounds(hintPlacement.X, checkHeight + Px(2), hintPlacement.Width, hintHeight);
             block.Controls.Add(hintLabel);
         }
 
@@ -1009,7 +1049,7 @@ public sealed class SettingsWindow : Form
 
     private ValueSlider Slider(CardPanel card, string label, string? hint, double min, double max, double value, string suffix, Action<double> onChange)
     {
-        var slider = new ValueSlider(min, max, value, suffix, onChange, integral: true, scale: _scale);
+        var slider = new ValueSlider(min, max, value, suffix, onChange, integral: true, dpi: _dpi, rtl: Rtl);
         Row(card, label, hint, slider);
         return slider;
     }
@@ -1029,10 +1069,17 @@ public sealed class SettingsWindow : Form
         };
 
         var list = items.ToList();
+        int widest = 0;
         foreach (T item in list)
         {
-            combo.Items.Add(new ComboItem<T>(item, caption(item)));
+            string text = caption(item);
+            combo.Items.Add(new ComboItem<T>(item, text));
+            widest = Math.Max(widest, TextRenderer.MeasureText(text, combo.Font).Width);
         }
+
+        // The drop-down is wide enough for the widest caption in the current
+        // language and font, so a longer Persian caption is never cut off.
+        combo.DropDownWidth = SettingsLayoutMetrics.DropDownWidth(combo.Width, widest, Px(SettingsLayoutMetrics.ComboDropDownExtra));
 
         combo.DisplayMember = nameof(ComboItem<T>.Caption);
         combo.SelectedIndex = Math.Max(0, list.FindIndex(item => EqualityComparer<T>.Default.Equals(item, selected)));
@@ -1050,11 +1097,11 @@ public sealed class SettingsWindow : Form
 
     private ColorSwatchButton ColorRow(CardPanel card, string label, string? hint, string hex, Action<string> onChange)
     {
-        var swatch = new ColorSwatchButton(hex)
+        var swatch = new ColorSwatchButton(hex, Rtl)
         {
             Width = Px(150),
             Height = Px(28),
-            Padding = Pad(28, 0, 0, 0),
+            Padding = Rtl ? Pad(0, 0, 28, 0) : Pad(28, 0, 0, 0),
         };
 
         swatch.ColorChanged += value => onChange(value);
@@ -1078,6 +1125,13 @@ public sealed class SettingsWindow : Form
         };
 
         combo.Items.AddRange(families);
+        int widest = 0;
+        foreach (string family in families)
+        {
+            widest = Math.Max(widest, TextRenderer.MeasureText(family, combo.Font).Width);
+        }
+
+        combo.DropDownWidth = SettingsLayoutMetrics.DropDownWidth(combo.Width, widest, Px(SettingsLayoutMetrics.ComboDropDownExtra));
         int index = Array.FindIndex(families, family => string.Equals(family, selected, StringComparison.OrdinalIgnoreCase));
         if (index < 0)
         {
@@ -1110,7 +1164,7 @@ public sealed class SettingsWindow : Form
             Height = button.Height + Px(4),
         };
 
-        button.SetBounds(0, 0, button.Width, button.Height);
+        button.SetBounds(Rtl ? Math.Max(0, row.Width - button.Width) : 0, 0, button.Width, button.Height);
         row.Controls.Add(button);
         card.Body.Controls.Add(row);
         return button;
@@ -1649,8 +1703,18 @@ public sealed class SettingsWindow : Form
             Height = Px(30),
         };
 
-        entry.SetBounds(0, 0, width - Px(86), Px(28));
-        add.SetBounds(width - Px(78), 0, Px(78), Px(28));
+        if (Rtl)
+        {
+            // Persian: the Add button on the left, the process name box on the right.
+            add.SetBounds(0, 0, Px(78), Px(28));
+            entry.SetBounds(Px(86), 0, width - Px(86), Px(28));
+        }
+        else
+        {
+            entry.SetBounds(0, 0, width - Px(86), Px(28));
+            add.SetBounds(width - Px(78), 0, Px(78), Px(28));
+        }
+
         entryRow.Controls.Add(entry);
         entryRow.Controls.Add(add);
 
