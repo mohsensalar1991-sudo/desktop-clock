@@ -23,7 +23,7 @@ namespace DesktopClock.App.Services;
 /// </remarks>
 public sealed class ForegroundWatcher : IDisposable
 {
-    private readonly Dictionary<uint, string> _nameCache = [];
+    private readonly Dictionary<uint, string> _nameCache = new();
     private readonly Native.NativeMethods.WinEventDelegate _callback;
     private IntPtr _hook;
     private HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);

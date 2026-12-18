@@ -35,7 +35,7 @@ public sealed class HotkeyManager : IDisposable
     /// <summary>Combinations Windows refused, with the reason, keyed by identifier.</summary>
     public IReadOnlyDictionary<int, string> Failures => _failures;
 
-    private readonly Dictionary<int, string> _failures = [];
+    private readonly Dictionary<int, string> _failures = new();
 
     /// <summary>Unregisters everything, then registers the enabled hotkeys.</summary>
     public void Apply(Core.Settings.HotkeyBindings hotkeys)

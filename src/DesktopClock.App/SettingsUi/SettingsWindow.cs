@@ -531,7 +531,7 @@ public sealed class SettingsWindow : Form
 
         combo.DisplayMember = nameof(ComboItem<T>.Caption);
         combo.SelectedIndex = Math.Max(0, list.FindIndex(item => EqualityComparer<T>.Default.Equals(item, selected)));
-        combo.SelectionChanged += (_, _) =>
+        combo.SelectedIndexChanged += (_, _) =>
         {
             if (combo.SelectedItem is ComboItem<T> item)
             {
@@ -568,7 +568,7 @@ public sealed class SettingsWindow : Form
         combo.Items.AddRange(families);
         int index = Array.FindIndex(families, family => string.Equals(family, selected, StringComparison.OrdinalIgnoreCase));
         combo.SelectedIndex = index >= 0 ? index : Array.FindIndex(families, family => family == "Segoe UI");
-        combo.SelectionChanged += (_, _) =>
+        combo.SelectedIndexChanged += (_, _) =>
         {
             if (combo.SelectedItem is string family)
             {

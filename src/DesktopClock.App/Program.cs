@@ -75,8 +75,9 @@ internal static class Program
         catch (Exception ex)
         {
             log.Error("The application could not start.", ex);
+            string details = log is FileLog file ? file.CurrentFile : environment.DataDirectory;
             MessageBox.Show(
-                $"Desktop Clock could not start.\n\n{ex.Message}\n\nDetails were written to:\n{log is FileLog file ? file.CurrentFile : environment.DataDirectory}",
+                $"Desktop Clock could not start.\n\n{ex.Message}\n\nDetails were written to:\n{details}",
                 "Desktop Clock",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
