@@ -83,9 +83,11 @@ public sealed class CoreHelperTests
     }
 
     [Theory]
-    [InlineData(0x06, 0x48, "Ctrl+Alt+H")]
+    [InlineData(0x03, 0x48, "Ctrl+Alt+H")]            // MOD_CONTROL | MOD_ALT
+    [InlineData(0x06, 0x48, "Ctrl+Shift+H")]           // MOD_CONTROL | MOD_SHIFT
     [InlineData(0x02, 0x43, "Ctrl+C")]
-    [InlineData(0x09, 0x7B, "Ctrl+Alt+Shift+Win+F12")]
+    [InlineData(0x0F, 0x7B, "Ctrl+Alt+Shift+Win+F12")] // all four bits
+    [InlineData(0x09, 0x7B, "Alt+Win+F12")]             // MOD_ALT | MOD_WIN
     [InlineData(0x00, 0x70, "F1")]
     [InlineData(0x00, 0x00, "")]
     public void FormatsHotkeys(int modifiers, int key, string expected)
@@ -208,9 +210,10 @@ public sealed class CoreHelperTests
             Assert.False(string.IsNullOrWhiteSpace(text));
         }
 
-        // 20 March 2026 is the last day of 1404; the 21st is Nowruz.
-        Assert.StartsWith("۲۹ اسفند ۱۴۰۴", ClockTextFormatter.FormatPersianDate(new DateTime(2026, 3, 20), settings), StringComparison.Ordinal);
-        Assert.StartsWith("۱ فروردین ۱۴۰۵", ClockTextFormatter.FormatPersianDate(new DateTime(2026, 3, 21), settings), StringComparison.Ordinal);
+        // 20 March 2026 is a Friday and the last day of 1404; the 21st is
+        // Saturday and Nowruz. The default format starts with the weekday.
+        Assert.StartsWith("جمعه، ۲۹ اسفند ۱۴۰۴", ClockTextFormatter.FormatPersianDate(new DateTime(2026, 3, 20), settings), StringComparison.Ordinal);
+        Assert.StartsWith("شنبه، ۱ فروردین ۱۴۰۵", ClockTextFormatter.FormatPersianDate(new DateTime(2026, 3, 21), settings), StringComparison.Ordinal);
     }
 
     [Fact]

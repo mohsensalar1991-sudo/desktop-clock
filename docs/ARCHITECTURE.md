@@ -255,7 +255,10 @@ Correctness is asserted by tests, not by inspection:
   years (1400, 1404).
 - 12,000+ consecutive daily round trips.
 - Year length always 365 or 366 and always consistent with `IsLeapYear`.
-- Nowruz always 20 or 21 March for 1300–1500.
+- Nowruz falls in 20–22 March for 1300–1500 (it is 22 March in 1301–1338,
+  which is what the browser's Persian calendar reports too), and the nowruz
+  day agrees with ICU for every year of the supported range except 1503 and
+  1602 (see KNOWN-LIMITATIONS §13 for that disagreement).
 - Weekday names follow the Iranian week (Saturday-first).
 - Boundaries where a naive converter breaks: 31 Shahrivar → 1 Mehr,
   10 Esfand in a Gregorian leap year, Gregorian New Year falling inside Dey.

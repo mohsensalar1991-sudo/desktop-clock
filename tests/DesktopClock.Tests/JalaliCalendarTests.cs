@@ -18,7 +18,7 @@ public sealed class JalaliCalendarTests
 {
     public static TheoryData<int, int, int, int, int, int> KnownDates => new()
     {
-        // Nowruz in this era falls on 20 or 21 March depending on the year.
+        // Nowruz falls on 20, 21 or (in the 1920s-1950s) 22 March depending on the year.
         { 1403, 1, 1, 2024, 3, 20 },
 
         // 1405: the year in the project's example (Thursday 26 Azar = 17 Dec 2026).
@@ -102,14 +102,36 @@ public sealed class JalaliCalendarTests
     }
 
     [Fact]
-    public void NowruzIsAlwaysMarch20Or21InThisEra()
+    public void NowruzFallsInMarch20To22InThisEra()
     {
+        // The 33-year rule puts Nowruz on 22 March in some years of the 1920s to
+        // the 1950s (1301..1338 Jalali): e.g. 22 March 1922 is 1 Farvardin 1301,
+        // which is what the browser's own Persian calendar reports as well.
+        bool sawTwentySecond = false;
+
         for (int year = 1300; year <= 1500; year++)
         {
             var nowruz = JalaliCalendar.Nowruz(year);
             Assert.Equal(3, nowruz.Month);
-            Assert.InRange(nowruz.Day, 20, 21);
+            Assert.InRange(nowruz.Day, 20, 22);
+            sawTwentySecond |= nowruz.Day == 22;
         }
+
+        Assert.True(sawTwentySecond);
+        Assert.Equal(new DateOnly(1922, 3, 22), JalaliCalendar.Nowruz(1301));
+    }
+
+    [Fact]
+    public void NowruzIsNotBoundToASingleDayOfMarch()
+    {
+        // The century-spanning test above would still pass if Nowruz were fixed
+        // to one day, which would be wrong in every other year. The three dates
+        // below are the values ICU reports for these years.
+        Assert.Equal(new DateOnly(2024, 3, 20), JalaliCalendar.Nowruz(1403));
+        Assert.Equal(new DateOnly(2025, 3, 21), JalaliCalendar.Nowruz(1404));
+        Assert.Equal(new DateOnly(2026, 3, 21), JalaliCalendar.Nowruz(1405));
+        Assert.Equal(new DateOnly(2027, 3, 21), JalaliCalendar.Nowruz(1406));
+        Assert.Equal(new DateOnly(2029, 3, 20), JalaliCalendar.Nowruz(1408));
     }
 
     [Theory]

@@ -103,7 +103,11 @@ public static class JalaliCalendar
     {
         var (gregorianYear, _, _) = JulianDayToGregorian(jdn);
         int jalaliYear = gregorianYear - 621;
-        var (leap, march) = JalCal(jalaliYear);
+
+        // Compute, not JalCal: a date in the last days of Esfand 1633 lies in
+        // March 2255, so the Gregorian year minus 621 is 1634 — one past the
+        // supported range, whose Nowruz day is still needed to place the date.
+        var (leap, march) = Compute(jalaliYear);
         int elapsed = jdn - GregorianToJulianDay(gregorianYear, 3, march);
 
         if (elapsed >= 0)
@@ -174,6 +178,16 @@ public static class JalaliCalendar
                 $"Persian year must be between {MinSupportedYear} and {MaxSupportedYear}.");
         }
 
+        return Compute(jalaliYear);
+    }
+
+    /// <summary>
+    /// The break-cycle computation itself, without the range check: also used for
+    /// the year after the last supported one, whose Nowruz day is required to
+    /// convert the last supported days (Esfand 29/30 of the final year).
+    /// </summary>
+    private static (int Leap, int March) Compute(int jalaliYear)
+    {
         int leapJ = -14;
         int previousBreak = Breaks[0];
         int jump = 0;
