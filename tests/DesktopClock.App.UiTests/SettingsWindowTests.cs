@@ -526,7 +526,7 @@ public sealed class SettingsWindowTests
         RunOnSta(() =>
         {
             using var session = new SettingsSession();
-            session.Window.ShowPage("DateTime");
+            session.Window.ShowPage("Date & Time");
             Pump();
             AssertNoErrors(session);
 
@@ -543,7 +543,7 @@ public sealed class SettingsWindowTests
             SelectLanguage(session.Window, Language.Persian);
             Assert.Equal(1, previews); // the switch itself raised no preview
 
-            session.Window.ShowPage("DateTime");
+            session.Window.ShowPage("Date & Time");
             Pump();
             AssertNoErrors(session);
 

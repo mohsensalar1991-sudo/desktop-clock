@@ -272,6 +272,10 @@ public sealed class SettingsWindow : Form
             _log.Warn("The interface language could not be saved; it is in memory only.");
         }
 
+        // The rebuild below restores the shell, navigation, page and footer;
+        // the caption bar is the window's own and is set here.
+        Text = T("settings.title");
+
         SuspendLayout();
         BuildWindow();
         ResumeLayout(performLayout: true);

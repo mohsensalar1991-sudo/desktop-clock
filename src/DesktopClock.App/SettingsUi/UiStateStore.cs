@@ -76,13 +76,19 @@ internal sealed class UiStateStore
                 return state;
             }
 
+            // The value kind is checked first: TryGetInt32 throws rather than
+            // returning false when the element is not a number, and one wrongly
+            // typed size must not stop the language (or the whole file) from
+            // being read.
             if (root.TryGetProperty("windowWidth", out JsonElement width)
+                && width.ValueKind == JsonValueKind.Number
                 && width.TryGetInt32(out int w) && w is >= MinSize and <= MaxSize)
             {
                 state.WindowWidth = w;
             }
 
             if (root.TryGetProperty("windowHeight", out JsonElement height)
+                && height.ValueKind == JsonValueKind.Number
                 && height.TryGetInt32(out int h) && h is >= MinSize and <= MaxSize)
             {
                 state.WindowHeight = h;
