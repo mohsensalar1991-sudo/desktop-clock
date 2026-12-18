@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -415,8 +416,10 @@ internal sealed class CardPanel : Panel
         Padding = new Padding(16, 14, 16, 12);
     }
 
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int Radius { get; set; } = 10;
 
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Fill { get; set; } = true;
 
     protected override void OnPaint(PaintEventArgs e)
@@ -460,6 +463,7 @@ internal sealed class NavButton : Button
         BackColor = Color.Transparent;
     }
 
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Selected
     {
         get => _selected;

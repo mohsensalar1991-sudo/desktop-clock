@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using DesktopClock.App.Native;
 using DesktopClock.App.Rendering;
 using DesktopClock.App.Services;
