@@ -33,7 +33,7 @@ public static class InstanceIdentity
         // same folder written two ways is still the same installation.
         //
         // Both separators are listed literally rather than via Path.DirectorySeparatorChar,
-        // because that property is '/’ on a non-Windows host: the same Windows path
+        // because that property is '/' on a non-Windows host: the same Windows path
         // would then hash differently depending on which OS computed it, and the
         // identity has to be a property of the path, not of the machine that reads it.
         string normalised = dataDirectory

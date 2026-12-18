@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| Version | 1.0.0 |
-| State | **Delivered: unit tests green (138/138), app builds, EXE published, release v1.0.0 attached** |
-| Release | https://github.com/mohsensalar1991-sudo/desktop-clock/releases/tag/v1.0.0 |
+| Version | 1.0.1 |
+| State | **Bug-fix release: v1.0.0's start-up crash fixed; core and Windows UI tests green; EXE published to release v1.0.1** |
+| Release | https://github.com/mohsensalar1991-sudo/desktop-clock/releases/tag/v1.0.1 |
+| Superseded | v1.0.0 — crashed on start-up on Windows; kept for the record, do not use |
 | Architecture | C# / .NET 10 LTS, WinForms + raw Win32 (see `ARCHITECTURE.md`) |
 | Platform | Windows 11 x64 (ARM64 buildable) |
 | Distribution | One self-contained single-file EXE, no runtime install, no admin |
@@ -37,8 +38,8 @@
 - [x] Monitor identity by device name; survives disconnect, reconnect, resolution
       and layout changes; never silently strands on the primary
 - [x] System tray icon and menu; double-click opens settings
-- [x] Single instance with hand-over to the running copy
-- [x] Global hotkeys with conflict detection
+- [x] Single instance: named mutex for exclusion, registered message for hand-over
+- [x] Global hotkeys with conflict detection, routed by a message filter
 - [x] Auto-hide while chosen applications are in front (WinEvent hook, no polling)
 - [x] Settings window: 8 pages, live preview, Apply / Cancel / OK, restore defaults
 - [x] Export / import settings
@@ -47,7 +48,7 @@
 ### Delivery
 
 - [x] `tools/Build.ps1`, `tools/Test.ps1`, `tools/Publish.ps1`
-- [x] GitHub Actions: core tests on Linux, app build + single-file EXE on Windows
+- [x] GitHub Actions: core tests on Linux, Windows UI regression tests + app build + single-file EXE on Windows
 - [x] `README.md`, `ARCHITECTURE.md`, `KNOWN-LIMITATIONS.md`, `TEST_REPORT.md`
 - [x] Persian install guide and user manual
 - [x] `settings.example.json`
@@ -56,11 +57,25 @@
 
 | | |
 |---|---|
-| Unit tests | **138 defined, 138 passing**, executed on the Linux runner of the workflow |
+| Core unit tests | **152 defined, 152 passing** on the Linux runner (includes 8 new `InstanceIdentityTests`) |
+| Windows UI tests | **9 tests, run on the `windows-latest` runner** — they create a real HWND, so they are the only ones that can catch the v1.0.0 crash |
 | App build | ✅ builds on `windows-latest` (0 errors) |
-| Publish | ✅ `DesktopClock.exe` produced — 55,658,373 bytes, version 1.0.0.0 — uploaded as the `DesktopClock-win-x64` artifact, attached to a release on a `v*` tag |
-| Last verified run | run 50225204071, commit `b41279f` (both jobs green) |
-| What cannot be tested here | everything requiring a Windows desktop — see `TEST_REPORT.md` §6 |
+| Publish | ✅ `DesktopClock.exe` produced, version 1.0.1, uploaded as the `DesktopClock-win-x64` artifact and attached to release `v1.0.1` |
+| What cannot be tested here | the manual checklist in `TEST_REPORT.md` §6 (two monitors, a real video player, sign-in startup) |
+
+### v1.0.0 defect and its fix
+
+`WidgetForm.CreateParams` assigned an unregistered string to
+`CreateParams.ClassName`. WinForms treats that value as an existing system class
+to derive from, so `Form.CreateHandle` threw
+`Win32Exception: Window class name is not valid` before the first frame. The same
+string was the single-instance lookup and could not have worked either.
+
+Fixed by removing the assignment, keeping every extended style, and separating the
+two responsibilities: a named mutex for exclusion and a registered window message
+for hand-over. Two further defects on the same path were fixed at the same time
+(`WM_HOTKEY` was never delivered; version properties did not exist). Full account
+in `DEVELOPMENT_LOG.md`.
 
 ## Known gaps (deliberate, documented)
 
@@ -76,12 +91,8 @@
 ## Next steps, in priority order
 
 1. **Run the manual checklist** in `TEST_REPORT.md` §6 on a Windows 11 machine
-   with two displays. Items 5–8 (monitor disconnect/reconnect and DPI) and 13–14
-   (live preview / Cancel) are the ones most worth confirming first.
+   with two displays. The first item is now the start-up itself, which is what
+   v1.0.0 failed.
 2. Fix anything the checklist uncovers.
 3. Record the measured memory/CPU/startup numbers in `TEST_REPORT.md` §4
    (the section currently states they are unmeasured, on purpose).
-4. Publish a tagged release (`git tag v1.0.0 && git push --tags`) so the workflow
-   attaches the EXE to a GitHub release.
-4. Publish a tagged release (`git tag v1.0.0 && git push --tags`) so the workflow
-   attaches the EXE to a GitHub release.

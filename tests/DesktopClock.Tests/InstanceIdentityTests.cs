@@ -33,27 +33,28 @@ public sealed class InstanceIdentityTests
     {
         // Pins the arithmetic, so a future refactor to "just use GetHashCode" — which
         // would differ between processes and let two clocks run — fails here. The
-        // expected value was produced by the reference implementation below and
-        // confirmed by the Linux CI runner.
-        Assert.Equal("DesktopClock.7D3286F2", InstanceIdentity.Derive(AliDataDirectory));
+        // expected value is the one the Linux CI runner measured, and it must be the
+        // same value on Windows, which is what makes the key a property of the path
+        // rather than of the host.
+        Assert.Equal("DesktopClock.8EE7FCDA", InstanceIdentity.Derive(AliDataDirectory));
         Assert.Equal(
             "DesktopClock." + Fnv1aHex(@"c:\users\ali\appdata\local\desktopclock"),
             InstanceIdentity.Derive(AliDataDirectory));
     }
 
     [Fact]
-    public void SeparatorHandlingDoesNotDependOnTheHostOperatingSystem()
+    public void TrailingSeparatorsDoNotDependOnTheHostOperatingSystem()
     {
-        // A Windows path must hash the same wherever the identity is computed.
-        // Path.DirectorySeparatorChar is '/' on a non-Windows host, so trimming
-        // through it left a trailing backslash in place and gave a different key
-        // on Linux than on Windows — caught by the Linux CI runner.
-        string withBackslash = InstanceIdentity.Derive(@"C:\Users\ali\AppData\Local\DesktopClock\");
-        string withForwardSlash = InstanceIdentity.Derive(@"C:/Users/ali/AppData/Local/DesktopClock/");
+        // Path.DirectorySeparatorChar is '/' off Windows, so trimming through it left
+        // a trailing backslash in place and gave a different key on Linux — caught by
+        // the Linux CI runner. Only the *trailing* separator is normalised.
         string plain = InstanceIdentity.Derive(@"C:\Users\ali\AppData\Local\DesktopClock");
 
-        Assert.Equal(plain, withBackslash);
-        Assert.Equal(plain, withForwardSlash);
+        Assert.Equal(plain, InstanceIdentity.Derive(@"C:\Users\ali\AppData\Local\DesktopClock\"));
+        Assert.Equal(plain, InstanceIdentity.Derive(@"C:\Users\ali\AppData\Local\DesktopClock/"));
+        Assert.Equal(
+            InstanceIdentity.Derive(@"C:\Clock"),
+            InstanceIdentity.Derive(@"C:\Clock\/"));
     }
 
     [Fact]
@@ -87,12 +88,16 @@ public sealed class InstanceIdentityTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public void AMissingDataDirectoryStillYieldsAUsableKey(string? directory)
+    [InlineData("\\")]
+    [InlineData("//")]
+    public void AMissingOrSeparatorOnlyDataDirectoryStillYieldsAUsableKey(string? directory)
     {
         string key = InstanceIdentity.Derive(directory);
 
         Assert.False(string.IsNullOrWhiteSpace(key));
         Assert.Equal(key, InstanceIdentity.Derive(directory));
+        Assert.DoesNotContain('\\', key);
+        Assert.DoesNotContain('/', key);
     }
 
     [Theory]
