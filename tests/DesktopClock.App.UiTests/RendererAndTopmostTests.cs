@@ -263,6 +263,12 @@ public sealed class TopmostTests
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static extern bool IsWindowVisible(IntPtr hWnd);
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
     private static readonly IntPtr HWND_TOPMOST = new(-1);
 
     [Fact]
@@ -288,17 +294,23 @@ public sealed class TopmostTests
 
             if ((style & WS_EX_TOPMOST) == 0)
             {
+                var manager = new WindowManager(session.Widget.Handle);
                 bool visible = IsWindowVisible(session.Widget.Handle);
-                bool raised = SetWindowPos(session.Widget.Handle, HWND_TOPMOST, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010);
-                int error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
-                long after = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
+                _ = GetWindowThreadProcessId(GetForegroundWindow(), out uint foregroundProcess);
+                bool ours = foregroundProcess == (uint)Environment.ProcessId;
+
+                manager.RaiseTopmost();
+                long immediately = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
                 Application.DoEvents();
-                long later = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
+                long pumped = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
+
+                manager.RaiseTopmost();
+                long raisedAgain = GetWindowLongPtr(session.Widget.Handle, GWL_EXSTYLE).ToInt64();
 
                 throw new Xunit.Sdk.XunitException(
                     $"The clock is not in the topmost band after starting: style 0x{style:X}, window visible {visible}, " +
-                    $"SetWindowPos returned {raised} (error {error}), style after 0x{after:X}, after DoEvents 0x{later:X}, " +
-                    $"widget visible {session.Widget.IsWidgetVisible}, handle 0x{session.Widget.Handle.ToInt64():X}.");
+                    $"our process owns the foreground {ours}, after RaiseTopmost 0x{immediately:X}, after DoEvents 0x{pumped:X}, " +
+                    $"after a second RaiseTopmost 0x{raisedAgain:X}, handle 0x{session.Widget.Handle.ToInt64():X}.");
             }
 
             Application.DoEvents();

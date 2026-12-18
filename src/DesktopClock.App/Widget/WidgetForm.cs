@@ -62,6 +62,7 @@ public sealed class WidgetForm : Form
     private bool _onFallbackMonitor;
     private bool _followWidgetBounds;
     private bool _missingMonitorLogged;
+    private bool _topmost;
 
     public WidgetForm(AppSettings settings, ClockRenderer renderer, ILog log)
     {
@@ -137,6 +138,7 @@ public sealed class WidgetForm : Form
         _settings = settings;
         _window.ApplyWidgetStyles(noActivate: true);
         _window.ApplyWindowCorners(rounded: settings.Appearance.CornerRadius > 2);
+        _topmost = settings.Window.AlwaysOnTop;
         _window.SetTopmost(settings.Window.AlwaysOnTop);
         ApplyClickThrough();
         RequestRender(force: true);
@@ -149,6 +151,7 @@ public sealed class WidgetForm : Form
     {
         _window.ApplyWidgetStyles(noActivate: true);
         _window.ApplyWindowCorners(rounded: _settings.Appearance.CornerRadius > 2);
+        _topmost = _settings.Window.AlwaysOnTop;
         _window.SetTopmost(_settings.Window.AlwaysOnTop);
         ApplyClickThrough();
 
@@ -714,6 +717,7 @@ public sealed class WidgetForm : Form
         topmostItem.Click += (_, _) =>
         {
             _settings.Window.AlwaysOnTop = topmostItem.Checked;
+            _topmost = topmostItem.Checked;
             _window.SetTopmost(topmostItem.Checked);
             if (topmostItem.Checked && _settings.Startup.RaiseOverFullscreen)
             {
@@ -780,6 +784,17 @@ public sealed class WidgetForm : Form
             // entry, and no focus stealing when clicked.
             parameters.ExStyle |= NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_NOACTIVATE;
             parameters.ExStyle &= ~NativeMethods.WS_EX_APPWINDOW;
+
+            // WinForms rewrites a window's extended style from CreateParams
+            // whenever it updates the control's styles (UpdateStylesCore), and
+            // that would drop the topmost bit SetWindowPos just set. Reporting
+            // the bit here keeps the clock in the topmost band across any such
+            // refresh, and also creates the window topmost.
+            if (_topmost)
+            {
+                parameters.ExStyle |= NativeMethods.WS_EX_TOPMOST;
+            }
+
             return parameters;
         }
     }
