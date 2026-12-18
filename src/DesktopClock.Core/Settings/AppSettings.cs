@@ -26,6 +26,9 @@ public sealed class ClockSettings
 
     public string Color { get; set; } = "#FFFFFFFF";
 
+    /// <summary>Horizontal alignment of the clock text inside the fixed card.</summary>
+    public TextAlignment Alignment { get; set; } = TextAlignment.Center;
+
     public bool Italic { get; set; }
 
     public bool Strikeout { get; set; }
@@ -114,6 +117,13 @@ public sealed class AppearanceSettings
     /// <summary>Adds a subtle shadow behind the text, used by the Cinema preset.</summary>
     public int ShadowOpacity { get; set; } = 55;
 
+    /// <summary>
+    /// Strength of the soft shadow drawn behind the card itself, 0-100. 0 (the
+    /// default) leaves the card flat; anything else grows the window slightly so
+    /// the shadow has room outside the card.
+    /// </summary>
+    public int CardShadow { get; set; }
+
     /// <summary>Minimum width in device-independent pixels; the widget grows when the text needs more.</summary>
     public int MinWidth { get; set; }
 
@@ -121,10 +131,11 @@ public sealed class AppearanceSettings
     public int MinHeight { get; set; }
 
     /// <summary>
-    /// Fixed sizing is reserved for a future release; the widget always measures
-    /// its text. Persisted so a configuration round-trips without surprises.
+    /// Fixed background size (the default): the card is sized from the widest text
+    /// the current settings can produce, so its width and height no longer change
+    /// when digits do. Off, the card follows the text of the moment.
     /// </summary>
-    public bool FixedSize { get; set; }
+    public bool FixedSize { get; set; } = true;
 }
 
 /// <summary>Where the widget lives on screen.</summary>
@@ -225,7 +236,7 @@ public sealed class StartupSettings
 /// <summary>The persisted, versioned root of the configuration.</summary>
 public sealed class AppSettings
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 

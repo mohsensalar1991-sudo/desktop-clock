@@ -32,6 +32,15 @@ public sealed class AppearancePreset
 
     public TextStyle TextStyle { get; set; } = TextStyle.Shadow;
 
+    /// <summary>Text shadow strength of this look, 0-100.</summary>
+    public int ShadowOpacity { get; set; } = 55;
+
+    /// <summary>Card shadow strength of this look, 0-100.</summary>
+    public int CardShadow { get; set; }
+
+    /// <summary>Horizontal alignment of the clock text in this look.</summary>
+    public TextAlignment ClockAlignment { get; set; } = TextAlignment.Center;
+
     public string ClockColor { get; set; } = "#FFFFFFFF";
 
     public string PersianDateColor { get; set; } = "#FFE8E8E8";
@@ -68,11 +77,14 @@ public sealed class AppearancePreset
         appearance.Padding = Padding;
         appearance.LineGap = LineGap;
         appearance.TextStyle = TextStyle;
+        appearance.ShadowOpacity = ShadowOpacity;
+        appearance.CardShadow = CardShadow;
 
         settings.Clock.Color = ClockColor;
         settings.Clock.FontFamily = ClockFontFamily;
         settings.Clock.FontSize = ClockFontSize;
         settings.Clock.FontWeight = FontWeights.Clock;
+        settings.Clock.Alignment = ClockAlignment;
 
         settings.Dates.Persian.Color = PersianDateColor;
         settings.Dates.Persian.FontFamily = DateFontFamily;
@@ -104,6 +116,9 @@ public sealed class AppearancePreset
             Padding = settings.Appearance.Padding,
             LineGap = settings.Appearance.LineGap,
             TextStyle = settings.Appearance.TextStyle,
+            ShadowOpacity = settings.Appearance.ShadowOpacity,
+            CardShadow = settings.Appearance.CardShadow,
+            ClockAlignment = settings.Clock.Alignment,
             ClockColor = settings.Clock.Color,
             PersianDateColor = settings.Dates.Persian.Color,
             GregorianDateColor = settings.Dates.Gregorian.Color,

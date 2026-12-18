@@ -1,13 +1,14 @@
 using System.Drawing;
+using System.Globalization;
 using System.Windows.Forms;
 using DesktopClock.App.Native;
 using DesktopClock.App.Rendering;
 using DesktopClock.App.Services;
-using DesktopClock.Core.Calendar;
 using DesktopClock.Core.Formatting;
 using DesktopClock.Core.Input;
 using DesktopClock.Core.Logging;
 using DesktopClock.Core.Settings;
+using ClockTextAlignment = DesktopClock.Core.Settings.TextAlignment;
 
 namespace DesktopClock.App.SettingsUi;
 
@@ -27,13 +28,62 @@ namespace DesktopClock.App.SettingsUi;
 /// Pages are rebuilt when opened rather than bound, because the monitor list and
 /// the shortcut availability change while the program runs.
 /// </para>
+/// <para>
+/// v1.0.1 built the pages from nested <c>AutoSize</c> + <c>Dock = Top</c> panels
+/// inside <c>AutoScroll</c> containers, and a top-down <c>FlowLayoutPanel</c>
+/// that measures with width 0 made the whole page zero high: the window opened
+/// blank on a real machine. Everything here is laid out explicitly instead — a
+/// <see cref="StackPanel"/> places rows at the heights their creators set, a
+/// <see cref="CardPanel"/> sizes itself to its rows — so nothing depends on the
+/// order in which WinForms measures auto-sized, docked controls. Every number
+/// below is written in 96-DPI units and scaled by <see cref="Px"/> to the
+/// display the window is on.
+/// </para>
 /// </remarks>
 public sealed class SettingsWindow : Form
 {
+    // Layout numbers are in 96-DPI pixels; Px() scales them to the display.
     private const int PageWidth = 620;
+    private const int PagePadding = 24;
+    private const int PageGap = 14;
+    private const int NavWidth = 208;
+    private const int NavButtonWidth = 186;
+    private const int NavButtonHeight = 38;
+    private const int FooterHeight = 54;
+    private const int WindowWidth = 980;
+    private const int WindowHeight = 700;
+    private const int MinimumWindowWidth = 900;
+    private const int MinimumWindowHeight = 560;
+    private const int RowGap = 12;
+
+    private const string GeneralPage = "General";
+    private const string AppearancePage = "Appearance";
+    private const string DateTimePage = "Date & Time";
+    private const string DisplaysPage = "Displays";
+    private const string BehaviourPage = "Behaviour";
+    private const string ShortcutsPage = "Shortcuts";
+    private const string StartupPage = "Startup";
+    private const string AboutPage = "About";
+
+    private static readonly Color WarningColor = Color.FromArgb(0xFF, 0xB4, 0x6A);
 
     private static readonly bool[] HourFormats = [true, false];
     private static readonly int[] FontWeights = [300, 400, 600, 700, 800];
+
+    private static readonly (string Title, string Glyph, Func<SettingsWindow, StackPanel> Build)[] Pages =
+    [
+        (GeneralPage, "\uE713", window => window.BuildGeneralPage()),
+        (AppearancePage, "\uE790", window => window.BuildAppearancePage()),
+        (DateTimePage, "\uE787", window => window.BuildDateTimePage()),
+        (DisplaysPage, "\uE7F4", window => window.BuildDisplaysPage()),
+        (BehaviourPage, "\uE7C4", window => window.BuildBehaviourPage()),
+        (ShortcutsPage, "\uE765", window => window.BuildShortcutsPage()),
+        (StartupPage, "\uE7E8", window => window.BuildStartupPage()),
+        (AboutPage, "\uE946", window => window.BuildAboutPage()),
+    ];
+
+    /// <summary>Page titles in navigation order.</summary>
+    public static IReadOnlyList<string> PageTitles { get; } = [.. Pages.Select(page => page.Title)];
 
     private readonly AppSettings _live;
     private readonly AppSettings _edit;
@@ -42,14 +92,21 @@ public sealed class SettingsWindow : Form
     private readonly SettingsStore _store;
     private readonly ILog _log;
 
-    private readonly Panel _pageHost = new();
-    private readonly Panel _navHost = new();
-    private readonly FlowLayoutPanel _navFlow = new() { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-    private readonly Label _statusText = new();
-    private readonly List<(string Title, string Glyph, Func<Panel> Build)> _pages;
     private readonly List<NavButton> _navButtons = [];
+    private readonly List<Button> _footerButtons = [];
 
-    private string _selectedPage = "General";
+    private float _scale = 1f;
+    private int _dpi;
+
+    private TableLayoutPanel? _root;
+    private Panel? _navHost;
+    private StackPanel? _navStack;
+    private Panel? _pageHost;
+    private Panel? _footer;
+    private StackPanel? _page;
+    private Label? _statusText;
+
+    private string _selectedPage = GeneralPage;
     private bool _loading;
 
     public SettingsWindow(
@@ -69,17 +126,8 @@ public sealed class SettingsWindow : Form
         _store = store;
         _log = log ?? NullLog.Instance;
 
-        _pages =
-        [
-            ("General", "\uE713", BuildGeneralPage),
-            ("Appearance", "\uE790", BuildAppearancePage),
-            ("Date & Time", "\uE787", BuildDateTimePage),
-            ("Displays", "\uE7F4", BuildDisplaysPage),
-            ("Behaviour", "\uE7C4", BuildBehaviourPage),
-            ("Shortcuts", "\uE765", BuildShortcutsPage),
-            ("Startup", "\uE7E8", BuildStartupPage),
-            ("About", "\uE946", BuildAboutPage),
-        ];
+        _dpi = ReadDpi();
+        _scale = DpiScale(_dpi);
 
         SuspendLayout();
 
@@ -92,18 +140,16 @@ public sealed class SettingsWindow : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowIcon = false;
-        ClientSize = new Size(900, 640);
-        MinimumSize = new Size(820, 560);
-        AutoScaleMode = AutoScaleMode.Dpi;
+        AutoScaleMode = AutoScaleMode.None;
         DoubleBuffered = true;
         KeyPreview = true;
 
-        BuildShell();
-        BuildNavigation();
-        Navigate("General");
+        ApplyWindowMetrics();
+        BuildWindow();
+
+        ResumeLayout(performLayout: true);
 
         _loading = false;
-        ResumeLayout(performLayout: true);
 
         KeyDown += (_, e) =>
         {
@@ -135,21 +181,111 @@ public sealed class SettingsWindow : Form
     /// <summary>Shows the window, optionally on a specific page.</summary>
     public void ShowPage(string? pageTitle = null)
     {
-        if (pageTitle is not null && _pages.Any(page => page.Title == pageTitle))
+        try
         {
-            Navigate(pageTitle);
-        }
+            if (pageTitle is not null && Pages.Any(page => page.Title == pageTitle))
+            {
+                Navigate(pageTitle);
+            }
 
-        Show();
-        WindowState = FormWindowState.Normal;
-        Activate();
+            Show();
+            WindowState = FormWindowState.Normal;
+            Activate();
+            LayoutPage();
+        }
+        catch (Exception ex)
+        {
+            _log.Error("Showing the settings window failed.", ex);
+        }
+    }
+
+    // ------------------------------------------------------------------ scale
+
+    private int Px(int value) => (int)Math.Round(value * _scale);
+
+    private Padding Pad(int left, int top, int right, int bottom) =>
+        new(Px(left), Px(top), Px(right), Px(bottom));
+
+    private int ReadDpi()
+    {
+        int dpi = DeviceDpi;
+        return dpi is >= 48 and <= 480 ? dpi : 96;
+    }
+
+    private static float DpiScale(int dpi) => Math.Clamp(dpi, 48, 480) / 96f;
+
+    private void ApplyWindowMetrics()
+    {
+        MinimumSize = new Size(Px(MinimumWindowWidth), Px(MinimumWindowHeight));
+        ClientSize = new Size(Px(WindowWidth), Px(WindowHeight));
+    }
+
+    /// <summary>Re-lays the whole window out for the DPI it was created or moved to.</summary>
+    private void ApplyDpi(int dpi)
+    {
+        _dpi = dpi;
+        _scale = DpiScale(dpi);
+
+        SuspendLayout();
+        ApplyWindowMetrics();
+        BuildWindow();
+        ResumeLayout(performLayout: true);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+
+        // Before the handle exists DeviceDpi can only report the system DPI;
+        // the window may open on a display that scales differently.
+        int dpi = ReadDpi();
+        if (dpi != _dpi)
+        {
+            ApplyDpi(dpi);
+        }
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+
+        if (e.DeviceDpiNew != _dpi)
+        {
+            ApplyDpi(e.DeviceDpiNew);
+        }
     }
 
     // ------------------------------------------------------------------ shell
 
+    private void BuildWindow()
+    {
+        try
+        {
+            BuildShell();
+            BuildNavigation();
+            Navigate(_selectedPage);
+        }
+        catch (Exception ex)
+        {
+            _log.Error("The settings window could not be built; showing the error instead.", ex);
+            ShowBuildFailure(ex);
+        }
+    }
+
+    private static void DisposeChildren(Control parent)
+    {
+        foreach (Control child in parent.Controls.Cast<Control>().ToList())
+        {
+            parent.Controls.Remove(child);
+            child.Dispose();
+        }
+    }
+
     private void BuildShell()
     {
-        var root = new TableLayoutPanel
+        DisposeChildren(this);
+
+        _root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
@@ -159,56 +295,110 @@ public sealed class SettingsWindow : Form
             Padding = new Padding(0),
         };
 
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 208));
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        _root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Px(NavWidth)));
+        _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, Px(FooterHeight)));
 
-        _navHost.Dock = DockStyle.Fill;
-        _navHost.BackColor = Theme.Card;
-        _navHost.Padding = new Padding(10, 12, 10, 10);
-        _navHost.Controls.Add(_navFlow);
-        _navFlow.FlowDirection = FlowDirection.TopDown;
-        _navFlow.WrapContents = false;
-        _navFlow.Dock = DockStyle.Top;
-        _navFlow.AutoSize = true;
+        _navHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Theme.Card,
+            Margin = new Padding(0),
+            Padding = Pad(10, 12, 10, 10),
+        };
 
-        _pageHost.Dock = DockStyle.Fill;
-        _pageHost.BackColor = Theme.Page;
-        _pageHost.AutoScroll = true;
-        _pageHost.Padding = new Padding(0);
+        _navStack = new StackPanel
+        {
+            Gap = Px(4),
+            Padding = new Padding(0),
+            DesignWidth = Px(NavButtonWidth),
+        };
 
-        var footer = BuildFooter();
+        _navHost.Controls.Add(_navStack);
+        _navHost.Resize += (_, _) => LayoutNav();
 
-        root.Controls.Add(_navHost, 0, 0);
-        root.Controls.Add(_pageHost, 1, 0);
-        root.Controls.Add(footer, 0, 1);
-        root.SetColumnSpan(footer, 2);
+        _pageHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Theme.Page,
+            Margin = new Padding(0),
+            Padding = new Padding(0),
+            AutoScroll = true,
+        };
 
-        Controls.Add(root);
+        _pageHost.Resize += (_, _) => LayoutPage();
+
+        _footer = BuildFooter();
+
+        _root.Controls.Add(_navHost, 0, 0);
+        _root.Controls.Add(_pageHost, 1, 0);
+        _root.Controls.Add(_footer, 0, 1);
+        _root.SetColumnSpan(_footer, 2);
+
+        Controls.Add(_root);
+    }
+
+    private void ShowBuildFailure(Exception ex)
+    {
+        DisposeChildren(this);
+
+        _root = null;
+        _navHost = null;
+        _navStack = null;
+        _pageHost = null;
+        _footer = null;
+        _page = null;
+        _statusText = null;
+        _navButtons.Clear();
+        _footerButtons.Clear();
+
+        var page = new StackPanel
+        {
+            BackColor = Theme.Page,
+            Padding = Pad(24, 20, 24, 24),
+            Gap = Px(PageGap),
+            DesignWidth = Px(PageWidth),
+            Dock = DockStyle.Fill,
+        };
+
+        int width = Math.Max(Px(200), Px(PageWidth - (PagePadding * 2)));
+        page.Controls.Add(TextBlock("Desktop Clock settings", Theme.Heading, Theme.Text, width));
+        page.Controls.Add(TextBlock(
+            "The settings could not be laid out. The details are in the log file.\n\n" + ex.Message,
+            Theme.Small,
+            WarningColor,
+            width));
+
+        var close = MakeButton("Close", 92, primary: true);
+        close.Click += (_, _) => Close();
+
+        var buttonRow = new Panel { BackColor = Color.Transparent, Width = width, Height = close.Height + Px(4) };
+        close.SetBounds(0, 0, close.Width, close.Height);
+        buttonRow.Controls.Add(close);
+        page.Controls.Add(buttonRow);
+
+        Controls.Add(page);
     }
 
     private Panel BuildFooter()
     {
-        var footer = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Card, Padding = new Padding(16, 10, 16, 10) };
-
-        _statusText.Text = "Changes are previewed on the clock as you make them.";
-        _statusText.AutoSize = false;
-        _statusText.Dock = DockStyle.Left;
-        _statusText.Width = 430;
-        _statusText.TextAlign = ContentAlignment.MiddleLeft;
-        _statusText.ForeColor = Theme.Muted;
-        _statusText.Font = Theme.Small;
-
-        var buttons = new FlowLayoutPanel
+        var footer = new Panel
         {
-            Dock = DockStyle.Right,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(0),
+            Dock = DockStyle.Fill,
+            BackColor = Theme.Card,
             Margin = new Padding(0),
+            Padding = new Padding(0),
+        };
+
+        _statusText = new Label
+        {
+            Text = "Changes are previewed on the clock as you make them.",
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleLeft,
+            ForeColor = Theme.Muted,
+            Font = Theme.Small,
+            BackColor = Color.Transparent,
         };
 
         var cancel = MakeButton("Cancel", 92);
@@ -220,71 +410,189 @@ public sealed class SettingsWindow : Form
         var ok = MakeButton("OK", 92, primary: true);
         ok.Click += (_, _) => ApplyAndClose();
 
-        buttons.Controls.Add(cancel);
-        buttons.Controls.Add(apply);
-        buttons.Controls.Add(ok);
+        _footerButtons.Clear();
+        _footerButtons.Add(cancel);
+        _footerButtons.Add(apply);
+        _footerButtons.Add(ok);
 
-        footer.Controls.Add(buttons);
         footer.Controls.Add(_statusText);
+        footer.Controls.Add(cancel);
+        footer.Controls.Add(apply);
+        footer.Controls.Add(ok);
+        footer.Resize += (_, _) => LayoutFooter();
+
         return footer;
     }
 
-    private static Button MakeButton(string caption, int width, bool primary = false)
+    private void LayoutFooter()
     {
-        var button = new Button
+        if (_footer is null || _statusText is null)
         {
-            Text = caption,
-            Width = width,
-            Height = 30,
-            Margin = new Padding(8, 0, 0, 0),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = primary ? Theme.Accent : Theme.Field,
-            ForeColor = primary ? Color.White : Theme.Text,
-            Cursor = Cursors.Hand,
-            Font = Theme.Body,
-        };
+            return;
+        }
 
-        button.FlatAppearance.BorderColor = primary ? Theme.Accent : Theme.Divider;
-        return button;
+        int padding = Px(16);
+        int gap = Px(8);
+        int height = _footer.ClientSize.Height > 0 ? _footer.ClientSize.Height : Px(FooterHeight);
+        int right = (_footer.ClientSize.Width > 0 ? _footer.ClientSize.Width : Px(WindowWidth)) - padding;
+
+        for (int index = _footerButtons.Count - 1; index >= 0; index--)
+        {
+            Button button = _footerButtons[index];
+            int buttonHeight = Px(30);
+            button.SetBounds(right - button.Width, (height - buttonHeight) / 2, button.Width, buttonHeight);
+            right -= button.Width + gap;
+        }
+
+        _statusText.SetBounds(padding, 0, Math.Max(0, right - gap - padding), height);
     }
 
     private void BuildNavigation()
     {
-        _navFlow.Controls.Clear();
+        if (_navStack is null)
+        {
+            return;
+        }
+
+        _navStack.Controls.Clear();
         _navButtons.Clear();
 
-        foreach (var (title, glyph, _) in _pages)
+        foreach (var (title, glyph, _) in Pages)
         {
-            var button = new NavButton(glyph, title) { Width = 186, Selected = title == _selectedPage };
+            var button = new NavButton(glyph, title)
+            {
+                Width = Px(NavButtonWidth),
+                Height = Px(NavButtonHeight),
+                Padding = Pad(14, 0, 0, 0),
+                Selected = title == _selectedPage,
+            };
+
             string captured = title;
             button.Click += (_, _) => Navigate(captured);
-            _navFlow.Controls.Add(button);
+            _navStack.Controls.Add(button);
             _navButtons.Add(button);
         }
+
+        LayoutNav();
+    }
+
+    private void LayoutNav()
+    {
+        if (_navStack is null || _navHost is null)
+        {
+            return;
+        }
+
+        _navStack.Width = Math.Max(Px(120), _navHost.ClientSize.Width - _navHost.Padding.Horizontal);
+        _navStack.Height = _navStack.ContentHeight;
+        _navStack.ArrangeChildren();
     }
 
     private void Navigate(string title)
     {
-        _selectedPage = title;
-
-        foreach (var button in _navButtons)
+        int index = Array.FindIndex(Pages, page => string.Equals(page.Title, title, StringComparison.Ordinal));
+        if (index < 0)
         {
-            button.Selected = string.Equals(button.Text, title, StringComparison.Ordinal);
+            index = 0;
         }
 
+        var definition = Pages[index];
+        _selectedPage = definition.Title;
+
+        foreach (NavButton button in _navButtons)
+        {
+            button.Selected = string.Equals(button.Text, definition.Title, StringComparison.Ordinal);
+        }
+
+        StackPanel page;
+        try
+        {
+            page = definition.Build(this);
+        }
+        catch (Exception ex)
+        {
+            _log.Error($"Building the \"{definition.Title}\" page of the settings window failed.", ex);
+            page = BuildErrorPage(definition.Title, ex);
+        }
+
+        // Every card sizes itself to its rows only after they have all been
+        // added, which is what gives the page its height and the rows their
+        // positions.
+        FitCards(page);
+        ShowPageInHost(page);
+    }
+
+    private static void FitCards(StackPanel page)
+    {
+        foreach (Control child in page.Controls)
+        {
+            if (child is CardPanel card)
+            {
+                _ = card.Fit();
+            }
+        }
+    }
+
+    private StackPanel BuildErrorPage(string title, Exception ex)
+    {
+        StackPanel page = NewPage(title, "This page could not be built. The details are in the log file.");
+        CardPanel card = Section(page, "Error");
+        Paragraph(card, ex.ToString(), warning: true);
+        return page;
+    }
+
+    private void ShowPageInHost(StackPanel page)
+    {
+        if (_pageHost is null)
+        {
+            return;
+        }
+
+        _page = page;
         _pageHost.SuspendLayout();
+
         foreach (Control control in _pageHost.Controls.Cast<Control>().ToList())
         {
             _pageHost.Controls.Remove(control);
             control.Dispose();
         }
 
-        var page = _pages.First(item => item.Title == title);
-        var built = page.Build();
-        built.Dock = DockStyle.Top;
-        _pageHost.Controls.Add(built);
-        _pageHost.ResumeLayout(performLayout: true);
+        page.Location = new Point(0, 0);
+        page.Width = Px(PageWidth);
+        _pageHost.Controls.Add(page);
         _pageHost.AutoScrollPosition = new Point(0, 0);
+        _pageHost.ResumeLayout(performLayout: false);
+
+        LayoutPage();
+        _pageHost.PerformLayout();
+    }
+
+    /// <summary>Sizes the open page to its content and lays its rows out.</summary>
+    private void LayoutPage()
+    {
+        if (_page is null || _page.IsDisposed)
+        {
+            return;
+        }
+
+        int width = Px(PageWidth);
+        if (_page.Width != width)
+        {
+            _page.Width = width;
+        }
+
+        if (_page.Location != new Point(0, 0))
+        {
+            _page.Location = new Point(0, 0);
+        }
+
+        int height = _page.ContentHeight;
+        if (_page.Height != height)
+        {
+            _page.Height = height;
+        }
+
+        _page.ArrangeChildren();
     }
 
     private void Changed()
@@ -297,233 +605,181 @@ public sealed class SettingsWindow : Form
 
     // ------------------------------------------------------------ page helpers
 
-    private static Panel NewPage(string title, string description)
-    {
-        var page = new Panel
-        {
-            Width = PageWidth,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            BackColor = Theme.Page,
-            Padding = new Padding(24, 20, 24, 24),
-        };
+    private int ContentWidth => Px(PageWidth) - (Px(PagePadding) * 2);
 
-        var flow = new FlowLayoutPanel
+    private static Label TextBlock(string text, Font font, Color color, int width)
+    {
+        return new Label
         {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Width = PageWidth - 48,
+            Text = text,
+            Font = font,
+            ForeColor = color,
+            BackColor = Color.Transparent,
+            AutoSize = false,
+            Width = Math.Max(1, width),
+            Height = MeasureTextHeight(text, width, font),
+            Margin = new Padding(0),
+        };
+    }
+
+    private StackPanel NewPage(string title, string description)
+    {
+        var page = new StackPanel
+        {
             BackColor = Theme.Page,
+            Padding = Pad(PagePadding, 18, PagePadding, PagePadding),
+            Gap = Px(PageGap),
+            DesignWidth = Px(PageWidth),
+            Width = Px(PageWidth),
             Margin = new Padding(0),
         };
 
-        flow.Controls.Add(new Label
-        {
-            Text = title,
-            Font = Theme.Heading,
-            ForeColor = Theme.Text,
-            AutoSize = true,
-            Margin = new Padding(0, 0, 0, 4),
-        });
-
-        flow.Controls.Add(new Label
-        {
-            Text = description,
-            Font = Theme.Small,
-            ForeColor = Theme.Muted,
-            AutoSize = false,
-            Width = PageWidth - 48,
-            Height = MeasureTextHeight(description, PageWidth - 48, Theme.Small),
-            Margin = new Padding(0, 0, 0, 16),
-        });
-
-        page.Controls.Add(flow);
-        page.Tag = flow;
+        int width = ContentWidth;
+        page.Controls.Add(TextBlock(title, Theme.Heading, Theme.Text, width));
+        page.Controls.Add(TextBlock(description, Theme.Small, Theme.Muted, width));
         return page;
     }
 
-    private static FlowLayoutPanel Flow(Panel page) => (FlowLayoutPanel)page.Tag!;
-
-    /// <summary>A titled card of rows.</summary>
-    private static CardPanel Section(Panel page, string? title = null)
+    /// <summary>A titled card of rows, sized to its content.</summary>
+    private CardPanel Section(StackPanel page, string? title = null)
     {
         var card = new CardPanel
         {
-            Width = PageWidth - 48,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0, 0, 0, 14),
-        };
-
-        var flow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Width = card.Width - 34,
-            BackColor = Color.Transparent,
+            Width = ContentWidth,
+            Height = 0,
+            Margin = new Padding(0),
         };
 
         if (!string.IsNullOrEmpty(title))
         {
-            flow.Controls.Add(new Label
-            {
-                Text = title.ToUpperInvariant(),
-                Font = Theme.SectionHeading,
-                ForeColor = Theme.Accent,
-                AutoSize = true,
-                Margin = new Padding(0, 0, 0, 8),
-            });
+            card.Body.Controls.Add(TextBlock(title.ToUpperInvariant(), Theme.SectionHeading, Theme.Accent, card.InnerWidth));
         }
 
-        card.Controls.Add(flow);
-        card.Tag = flow;
-        Flow(page).Controls.Add(card);
+        page.Controls.Add(card);
         return card;
     }
 
-    private static FlowLayoutPanel Flow(CardPanel card) => (FlowLayoutPanel)card.Tag!;
-
-    /// <summary>A label + hint on the left and a control on the right.</summary>
-    private static void Row(CardPanel card, string label, string? hint, Control control)
+    /// <summary>A caption and hint on the left and one control on the right.</summary>
+    private void Row(CardPanel card, string label, string? hint, Control control)
     {
-        var flow = Flow(card);
-        var row = new TableLayoutPanel
-        {
-            ColumnCount = 2,
-            RowCount = 1,
-            Width = flow.Width,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0, 0, 0, 8),
-            BackColor = Color.Transparent,
-        };
+        int inner = Math.Max(Px(240), card.InnerWidth);
+        int gap = Px(RowGap);
+        int controlWidth = control.Width > 0
+            ? Math.Min(control.Width, Math.Max(Px(140), inner - Px(120)))
+            : Px(180);
+        int labelWidth = Math.Max(Px(96), inner - controlWidth - gap);
 
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        int labelHeight = MeasureTextHeight(label, labelWidth, Theme.Body);
+        int hintHeight = string.IsNullOrEmpty(hint) ? 0 : MeasureTextHeight(hint, labelWidth, Theme.Small);
+        int textHeight = labelHeight + (hintHeight > 0 ? Px(2) + hintHeight : 0);
 
-        var labels = new FlowLayoutPanel
+        int controlHeight = ControlHeight(control);
+        int rowHeight = Math.Max(Math.Max(controlHeight, textHeight), Px(24)) + Px(8);
+
+        var row = new Panel
         {
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = Color.Transparent,
             Margin = new Padding(0),
-            MaximumSize = new Size(flow.Width - 320, 0),
+            Width = inner,
+            Height = rowHeight,
         };
 
-        labels.Controls.Add(new Label
+        var labels = new StackPanel { Gap = Px(2), Padding = new Padding(0) };
+        labels.Controls.Add(TextBlock(label, Theme.Body, Theme.Text, labelWidth));
+        if (hintHeight > 0)
         {
-            Text = label,
-            Font = Theme.Body,
-            ForeColor = Theme.Text,
-            AutoSize = true,
-            Margin = new Padding(0, 4, 0, 0),
-        });
-
-        if (!string.IsNullOrEmpty(hint))
-        {
-            labels.Controls.Add(new Label
-            {
-                Text = hint,
-                Font = Theme.Small,
-                ForeColor = Theme.Muted,
-                AutoSize = false,
-                Width = Math.Max(220, flow.Width - 330),
-                Height = MeasureTextHeight(hint, Math.Max(220, flow.Width - 330), Theme.Small),
-                Margin = new Padding(0, 1, 0, 2),
-            });
+            labels.Controls.Add(TextBlock(hint!, Theme.Small, Theme.Muted, labelWidth));
         }
 
-        control.Margin = new Padding(0, 2, 0, 2);
-        control.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        labels.SetBounds(0, 0, labelWidth, labels.ContentHeight);
+        labels.ArrangeChildren();
 
-        row.Controls.Add(labels, 0, 0);
-        row.Controls.Add(control, 1, 0);
-        flow.Controls.Add(row);
+        control.SetBounds(labelWidth + gap, 0, controlWidth, controlHeight);
+        row.Controls.Add(labels);
+        row.Controls.Add(control);
+
+        card.Body.Controls.Add(row);
     }
 
-    private static CheckBox Check(CardPanel card, string label, string? hint, bool value, Action<bool> onChange)
+    private int ControlHeight(Control control)
     {
-        var flow = Flow(card);
+        if (control is ComboBox combo)
+        {
+            // A combo box picks its own height from its font; the row must be
+            // at least as tall as it will be, or the next row would overlap it.
+            return Math.Max(combo.Height, combo.Font.Height + Px(9));
+        }
+
+        return Math.Max(control.Height, Px(24));
+    }
+
+    private CheckBox Check(CardPanel card, string label, string? hint, bool value, Action<bool> onChange)
+    {
+        int width = Math.Max(Px(200), card.InnerWidth);
+        int checkHeight = Px(26);
+        int hintHeight = string.IsNullOrEmpty(hint) ? 0 : MeasureTextHeight(hint, width - Px(22), Theme.Small);
+        int blockHeight = checkHeight + (hintHeight > 0 ? Px(2) + hintHeight : 0) + Px(8);
+
+        var block = new Panel
+        {
+            BackColor = Color.Transparent,
+            Margin = new Padding(0),
+            Width = width,
+            Height = blockHeight,
+        };
 
         var check = new CheckBox
         {
             Text = label,
             Checked = value,
             AutoSize = false,
-            Width = flow.Width,
-            Height = 24,
             Font = Theme.Body,
             ForeColor = Theme.Text,
             BackColor = Color.Transparent,
             FlatStyle = FlatStyle.Flat,
-            Margin = new Padding(0, 2, 0, 0),
         };
 
+        check.SetBounds(0, 0, width, checkHeight);
         check.CheckedChanged += (_, _) => onChange(check.Checked);
-        flow.Controls.Add(check);
+        block.Controls.Add(check);
 
-        if (!string.IsNullOrEmpty(hint))
+        if (hintHeight > 0)
         {
-            flow.Controls.Add(new Label
-            {
-                Text = hint,
-                Font = Theme.Small,
-                ForeColor = Theme.Muted,
-                AutoSize = false,
-                Width = flow.Width - 22,
-                Height = MeasureTextHeight(hint, flow.Width - 22, Theme.Small),
-                Margin = new Padding(22, 0, 0, 8),
-            });
-        }
-        else
-        {
-            check.Margin = new Padding(0, 2, 0, 8);
+            Label hintLabel = TextBlock(hint!, Theme.Small, Theme.Muted, width - Px(22));
+            hintLabel.SetBounds(Px(22), checkHeight + Px(2), width - Px(22), hintHeight);
+            block.Controls.Add(hintLabel);
         }
 
+        card.Body.Controls.Add(block);
         return check;
     }
 
-    private static void Paragraph(CardPanel card, string text, bool warning = false)
+    private Label Paragraph(CardPanel card, string text, bool warning = false)
     {
-        var flow = Flow(card);
-
-        flow.Controls.Add(new Label
-        {
-            Text = text,
-            Font = Theme.Small,
-            ForeColor = warning ? Color.FromArgb(0xFF, 0xB4, 0x6A) : Theme.Muted,
-            AutoSize = false,
-            Width = flow.Width,
-            Height = MeasureTextHeight(text, flow.Width, Theme.Small),
-            Margin = new Padding(0, 2, 0, 8),
-        });
+        Label label = TextBlock(text, Theme.Small, warning ? WarningColor : Theme.Muted, card.InnerWidth);
+        card.Body.Controls.Add(label);
+        return label;
     }
 
-    private static ValueSlider Slider(CardPanel card, string label, string? hint, double min, double max, double value, string suffix, Action<double> onChange)
+    private ValueSlider Slider(CardPanel card, string label, string? hint, double min, double max, double value, string suffix, Action<double> onChange)
     {
-        var slider = new ValueSlider(min, max, value, suffix, onChange);
+        var slider = new ValueSlider(min, max, value, suffix, onChange, integral: true, scale: _scale);
         Row(card, label, hint, slider);
         return slider;
     }
 
-    private static ComboBox Combo<T>(CardPanel card, string label, string? hint, IEnumerable<T> items, T selected, Func<T, string> caption, Action<T> onChange)
+    private ComboBox Combo<T>(CardPanel card, string label, string? hint, IEnumerable<T> items, T selected, Func<T, string> caption, Action<T> onChange)
     {
         var combo = new ComboBox
         {
-            Width = 250,
+            Width = Px(250),
+            Height = Px(30),
             DropDownStyle = ComboBoxStyle.DropDownList,
             FlatStyle = FlatStyle.Flat,
             BackColor = Theme.Field,
             ForeColor = Theme.Text,
             Font = Theme.Body,
+            MaxDropDownItems = 16,
         };
 
         var list = items.ToList();
@@ -546,20 +802,27 @@ public sealed class SettingsWindow : Form
         return combo;
     }
 
-    private static ColorSwatchButton ColorRow(CardPanel card, string label, string? hint, string hex, Action<string> onChange)
+    private ColorSwatchButton ColorRow(CardPanel card, string label, string? hint, string hex, Action<string> onChange)
     {
-        var swatch = new ColorSwatchButton(hex) { Width = 150 };
+        var swatch = new ColorSwatchButton(hex)
+        {
+            Width = Px(150),
+            Height = Px(28),
+            Padding = Pad(28, 0, 0, 0),
+        };
+
         swatch.ColorChanged += value => onChange(value);
         Row(card, label, hint, swatch);
         return swatch;
     }
 
-    private static ComboBox FontRow(CardPanel card, string label, string? hint, string selected, Action<string> onChange)
+    private ComboBox FontRow(CardPanel card, string label, string? hint, string selected, Action<string> onChange)
     {
         var families = ClockRenderer.InstalledFonts;
         var combo = new ComboBox
         {
-            Width = 250,
+            Width = Px(250),
+            Height = Px(30),
             DropDownStyle = ComboBoxStyle.DropDownList,
             FlatStyle = FlatStyle.Flat,
             BackColor = Theme.Field,
@@ -570,7 +833,12 @@ public sealed class SettingsWindow : Form
 
         combo.Items.AddRange(families);
         int index = Array.FindIndex(families, family => string.Equals(family, selected, StringComparison.OrdinalIgnoreCase));
-        combo.SelectedIndex = index >= 0 ? index : Array.FindIndex(families, family => family == "Segoe UI");
+        if (index < 0)
+        {
+            index = Array.FindIndex(families, family => family == "Segoe UI");
+        }
+
+        combo.SelectedIndex = Math.Max(0, index);
         combo.SelectedIndexChanged += (_, _) =>
         {
             if (combo.SelectedItem is string family)
@@ -583,37 +851,80 @@ public sealed class SettingsWindow : Form
         return combo;
     }
 
-    private static Button Action(CardPanel card, string caption, Action onClick, bool primary = false)
+    private Button Action(CardPanel card, string caption, Action onClick, bool primary = false)
     {
-        var button = MakeButton(caption, 150, primary);
-        button.Height = 30;
-        button.Margin = new Padding(0, 4, 0, 8);
+        var button = MakeButton(caption, 170, primary);
         button.Click += (_, _) => onClick();
-        Flow(card).Controls.Add(button);
+
+        var row = new Panel
+        {
+            BackColor = Color.Transparent,
+            Margin = new Padding(0),
+            Width = card.InnerWidth,
+            Height = button.Height + Px(4),
+        };
+
+        button.SetBounds(0, 0, button.Width, button.Height);
+        row.Controls.Add(button);
+        card.Body.Controls.Add(row);
         return button;
+    }
+
+    private Button MakeButton(string caption, int width, bool primary = false)
+    {
+        var button = new Button
+        {
+            Text = caption,
+            Width = Px(width),
+            Height = Px(30),
+            Margin = new Padding(0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = primary ? Theme.Accent : Theme.Field,
+            ForeColor = primary ? Color.White : Theme.Text,
+            Cursor = Cursors.Hand,
+            Font = Theme.Body,
+        };
+
+        button.FlatAppearance.BorderColor = primary ? Theme.Accent : Theme.Divider;
+        return button;
+    }
+
+    /// <summary>A vertical stack with its own height, for a group of controls.</summary>
+    private StackPanel Column(int width, int gap, params Control[] children)
+    {
+        var stack = new StackPanel { Gap = gap, Padding = new Padding(0), Width = width };
+
+        foreach (Control child in children)
+        {
+            stack.Controls.Add(child);
+        }
+
+        stack.Height = stack.ContentHeight;
+        stack.ArrangeChildren();
+        return stack;
     }
 
     // ------------------------------------------------------------------ pages
 
-    private Panel BuildGeneralPage()
+    private StackPanel BuildGeneralPage()
     {
-        var page = NewPage("General", "How the clock behaves day to day. Always-On-Top, position lock and click-through are also on the tray menu and the clock's right-click menu.");
+        StackPanel page = NewPage(GeneralPage, "How the clock behaves day to day. Always-On-Top, position lock and click-through are also on the tray menu and the clock's right-click menu.");
 
-        var clock = Section(page, "Clock");
+        CardPanel clock = Section(page, "Clock");
         Check(clock, "Show the time", null, _edit.Clock.ShowClock, value =>
         {
             _edit.Clock.ShowClock = value;
             Changed();
         });
 
-        var window = Section(page, "Window");
+        CardPanel window = Section(page, "Window");
         Check(window, "Always on top", "Keeps the clock above normal windows. A player rendering in exclusive fullscreen can still cover it.", _edit.Window.AlwaysOnTop, value =>
         {
             _edit.Window.AlwaysOnTop = value;
             Changed();
         });
 
-        Check(window, "Keep the clock above fullscreen video", "Re-asserts the topmost position every few seconds without taking focus. This is what keeps the clock visible over borderless-fullscreen video.", _edit.Startup.RaiseOverFullscreen, value =>
+        Check(window, "Keep the clock above fullscreen video", "Re-asserts the topmost position when another topmost window covers the clock, without taking focus. This is what keeps the clock visible over borderless-fullscreen video.", _edit.Startup.RaiseOverFullscreen, value =>
         {
             _edit.Startup.RaiseOverFullscreen = value;
             Changed();
@@ -631,21 +942,23 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        var position = Section(page, "Position");
-        Paragraph(position, $"Remembered at X = {( _edit.Monitor.X?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "automatic")}, " +
-                            $"Y = {(_edit.Monitor.Y?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "automatic")} " +
-                            $"on {_edit.Monitor.TargetFriendlyName ?? "the last display used"}. Drag the clock to move it; the position is saved automatically.");
+        CardPanel position = Section(page, "Position");
+        Paragraph(
+            position,
+            $"Remembered at X = {_edit.Monitor.X?.ToString(CultureInfo.InvariantCulture) ?? "automatic"}, " +
+            $"Y = {_edit.Monitor.Y?.ToString(CultureInfo.InvariantCulture) ?? "automatic"} " +
+            $"on {_edit.Monitor.TargetFriendlyName ?? "the last display used"}. Drag the clock to move it; the position is saved automatically.");
 
         Action(position, "Show the clock now", () => RevealClockRequested?.Invoke());
 
         return page;
     }
 
-    private Panel BuildAppearancePage()
+    private StackPanel BuildAppearancePage()
     {
-        var page = NewPage("Appearance", "Background, typography and layout. Every change appears on the clock immediately; Cancel puts the previous look back.");
+        StackPanel page = NewPage(AppearancePage, "Background, typography and layout. Every change appears on the clock immediately; Cancel puts the previous look back.");
 
-        var presets = Section(page, "Preset");
+        CardPanel presets = Section(page, "Preset");
         Combo(
             presets,
             "Apply a preset",
@@ -655,7 +968,7 @@ public sealed class SettingsWindow : Form
             name => name,
             name =>
             {
-                var preset = _edit.Presets.FirstOrDefault(item => item.Name == name);
+                AppearancePreset? preset = _edit.Presets.FirstOrDefault(item => item.Name == name);
                 if (preset is null)
                 {
                     return;
@@ -665,11 +978,11 @@ public sealed class SettingsWindow : Form
                 Changed();
 
                 // Reload the page so every control shows the values just applied.
-                BeginInvoke(new Action(() => ReloadPage("Appearance")));
+                BeginInvoke(new Action(() => ReloadPage(AppearancePage)));
             });
 
-        var background = Section(page, "Background");
-        Combo(background, "Mode", null, Enum.GetValues<BackgroundMode>(), _edit.Appearance.BackgroundMode, EnumDisplay.Describe, value =>
+        CardPanel background = Section(page, "Background");
+        Combo(background, "Mode", "Transparent paints nothing; the desktop shows through.", Enum.GetValues<BackgroundMode>(), _edit.Appearance.BackgroundMode, EnumDisplay.Describe, value =>
         {
             _edit.Appearance.BackgroundMode = value;
             Changed();
@@ -693,7 +1006,13 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        var typography = Section(page, "Typography");
+        Check(background, "Fixed background size", "Sizes the card from the widest text the settings can produce, so it no longer changes size when the digits do. Off, the card follows the text of the moment.", _edit.Appearance.FixedSize, value =>
+        {
+            _edit.Appearance.FixedSize = value;
+            Changed();
+        });
+
+        CardPanel typography = Section(page, "Typography");
         FontRow(typography, "Clock font", null, _edit.Clock.FontFamily, value =>
         {
             _edit.Clock.FontFamily = value;
@@ -718,10 +1037,15 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        FontRow(typography, "Date font", null, _edit.Dates.Persian.FontFamily, value =>
+        Combo(typography, "Clock alignment", "Where the time sits inside the card. The card keeps its fixed width, so the digits stay put.", Enum.GetValues<ClockTextAlignment>(), _edit.Clock.Alignment, EnumDisplay.Describe, value =>
+        {
+            _edit.Clock.Alignment = value;
+            Changed();
+        });
+
+        FontRow(typography, "Persian date font", null, _edit.Dates.Persian.FontFamily, value =>
         {
             _edit.Dates.Persian.FontFamily = value;
-            _edit.Dates.Gregorian.FontFamily = value;
             Changed();
         });
 
@@ -731,9 +1055,9 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        Slider(typography, "Gregorian date size", null, 8, 80, _edit.Dates.Gregorian.FontSize, " px", value =>
+        Combo(typography, "Persian date weight", null, FontWeights, _edit.Dates.Persian.FontWeight, DescribeWeight, value =>
         {
-            _edit.Dates.Gregorian.FontSize = Math.Round(value);
+            _edit.Dates.Persian.FontWeight = value;
             Changed();
         });
 
@@ -743,20 +1067,38 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
+        FontRow(typography, "Gregorian date font", null, _edit.Dates.Gregorian.FontFamily, value =>
+        {
+            _edit.Dates.Gregorian.FontFamily = value;
+            Changed();
+        });
+
+        Slider(typography, "Gregorian date size", null, 8, 80, _edit.Dates.Gregorian.FontSize, " px", value =>
+        {
+            _edit.Dates.Gregorian.FontSize = Math.Round(value);
+            Changed();
+        });
+
+        Combo(typography, "Gregorian date weight", null, FontWeights, _edit.Dates.Gregorian.FontWeight, DescribeWeight, value =>
+        {
+            _edit.Dates.Gregorian.FontWeight = value;
+            Changed();
+        });
+
         ColorRow(typography, "Gregorian date colour", null, _edit.Dates.Gregorian.Color, value =>
         {
             _edit.Dates.Gregorian.Color = value;
             Changed();
         });
 
-        var layout = Section(page, "Layout");
+        CardPanel layout = Section(page, "Layout");
         Slider(layout, "Padding", "Space between the text and the card edge.", 0, 120, _edit.Appearance.Padding, " px", value =>
         {
             _edit.Appearance.Padding = (int)Math.Round(value);
             Changed();
         });
 
-        Slider(layout, "Line spacing", null, 0, 60, _edit.Appearance.LineGap, " px", value =>
+        Slider(layout, "Line spacing", "Vertical gap between the time and the dates.", 0, 60, _edit.Appearance.LineGap, " px", value =>
         {
             _edit.Appearance.LineGap = Math.Round(value);
             Changed();
@@ -786,15 +1128,30 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
+        CardPanel shadows = Section(page, "Shadows");
+        Paragraph(shadows, "The text shadow sits behind the letters and is drawn when the text style is Soft shadow. The card shadow sits behind the card itself; anything above 0 grows the window a little so the shadow has room outside it.");
+
+        Slider(shadows, "Text shadow opacity", "Strength of the shadow behind the text.", 0, 100, _edit.Appearance.ShadowOpacity, "%", value =>
+        {
+            _edit.Appearance.ShadowOpacity = (int)Math.Round(value);
+            Changed();
+        });
+
+        Slider(shadows, "Card shadow", "Strength of the soft shadow behind the card. 0 leaves the card flat.", 0, 100, _edit.Appearance.CardShadow, "%", value =>
+        {
+            _edit.Appearance.CardShadow = (int)Math.Round(value);
+            Changed();
+        });
+
         return page;
     }
 
-    private Panel BuildDateTimePage()
+    private StackPanel BuildDateTimePage()
     {
         string today = $"{ClockTextFormatter.FormatPersianDate(DateTime.Now, new PersianDateSettings())}  /  {ClockTextFormatter.FormatGregorianDate(DateTime.Now, new GregorianDateSettings())}";
-        var page = NewPage("Date & Time", $"Both dates come from the Windows clock. Persian dates use the Solar Hijri (Jalali) calendar. Today is {today}.");
+        StackPanel page = NewPage(DateTimePage, $"Both dates come from the Windows clock. Persian dates use the Solar Hijri (Jalali) calendar. Today is {today}.");
 
-        var time = Section(page, "Time");
+        CardPanel time = Section(page, "Time");
         Combo(time, "Format", null, HourFormats, _edit.Clock.Use24Hour, value => value ? "24-hour — 17:05" : "12-hour — 5:05 PM", value =>
         {
             _edit.Clock.Use24Hour = value;
@@ -825,7 +1182,7 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        var persian = Section(page, "Persian (Solar Hijri) date");
+        CardPanel persian = Section(page, "Persian (Solar Hijri) date");
         Check(persian, "Show the Persian date", null, _edit.Dates.Persian.Visible, value =>
         {
             _edit.Dates.Persian.Visible = value;
@@ -838,13 +1195,13 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        Combo(persian, "Digits", null, Enum.GetValues<NumeralSystem>(), _edit.Dates.Persian.Numerals, EnumDisplay.Describe, value =>
+        Combo(persian, "Language", "The weekday and month names are always Persian; this chooses which digits the date uses.", Enum.GetValues<NumeralSystem>(), _edit.Dates.Persian.Numerals, EnumDisplay.Describe, value =>
         {
             _edit.Dates.Persian.Numerals = value;
             Changed();
         });
 
-        var gregorian = Section(page, "Gregorian date");
+        CardPanel gregorian = Section(page, "Gregorian date");
         Check(gregorian, "Show the Gregorian date", null, _edit.Dates.Gregorian.Visible, value =>
         {
             _edit.Dates.Gregorian.Visible = value;
@@ -857,13 +1214,13 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        Combo(gregorian, "Digits", null, Enum.GetValues<NumeralSystem>(), _edit.Dates.Gregorian.Numerals, EnumDisplay.Describe, value =>
+        Combo(gregorian, "Language", "The weekday and month names are always English; this chooses which digits the date uses.", Enum.GetValues<NumeralSystem>(), _edit.Dates.Gregorian.Numerals, EnumDisplay.Describe, value =>
         {
             _edit.Dates.Gregorian.Numerals = value;
             Changed();
         });
 
-        var order = Section(page, "Order");
+        CardPanel order = Section(page, "Order");
         Combo(order, "Line order", null, Enum.GetValues<StackOrder>(), _edit.Dates.Order, EnumDisplay.Describe, value =>
         {
             _edit.Dates.Order = value;
@@ -873,12 +1230,12 @@ public sealed class SettingsWindow : Form
         return page;
     }
 
-    private Panel BuildDisplaysPage()
+    private StackPanel BuildDisplaysPage()
     {
-        var page = NewPage("Displays", "Which display the clock lives on, and where. The remembered display and position survive restarts, resolution changes and unplugging the screen.");
+        StackPanel page = NewPage(DisplaysPage, "Which display the clock lives on, and where. The remembered display and position survive restarts, resolution changes and unplugging the screen.");
 
-        var monitors = MonitorService.GetMonitors();
-        var section = Section(page, "Monitor");
+        List<MonitorInfo> monitors = MonitorService.GetMonitors();
+        CardPanel section = Section(page, "Monitor");
 
         var choices = new List<MonitorChoice>
         {
@@ -888,17 +1245,17 @@ public sealed class SettingsWindow : Form
 
         choices.AddRange(monitors.Select(monitor => new MonitorChoice(MonitorTarget.Specific, monitor.DeviceName, monitor.DisplayCaption)));
 
-        var selected = _edit.Monitor.Target == MonitorTarget.Specific
+        MonitorChoice selected = _edit.Monitor.Target == MonitorTarget.Specific
             ? choices.FirstOrDefault(choice => string.Equals(choice.DeviceName, _edit.Monitor.TargetDeviceName, StringComparison.OrdinalIgnoreCase)) ?? choices[0]
             : choices.FirstOrDefault(choice => choice.Target == _edit.Monitor.Target) ?? choices[0];
 
-        Combo(section, "Place the clock on", "Automatic keeps the clock wherever you last put it, even across restarts.", choices, selected, choice => choice.Caption, choice =>
+        Combo(section, "Place the clock on", "Automatic keeps the clock on whichever display you drag it to, even across restarts.", choices, selected, choice => choice.Caption, choice =>
         {
             _edit.Monitor.Target = choice.Target;
             if (choice.Target == MonitorTarget.Specific)
             {
                 _edit.Monitor.TargetDeviceName = choice.DeviceName;
-                _edit.Monitor.TargetFriendlyName = monitors.FirstOrDefault(m => m.DeviceName == choice.DeviceName)?.FriendlyName;
+                _edit.Monitor.TargetFriendlyName = monitors.FirstOrDefault(monitor => monitor.DeviceName == choice.DeviceName)?.FriendlyName;
                 _edit.Monitor.X = null;
                 _edit.Monitor.Y = null;
             }
@@ -906,8 +1263,8 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        var detected = Section(page, "Detected displays");
-        foreach (var monitor in monitors)
+        CardPanel detected = Section(page, "Detected displays");
+        foreach (MonitorInfo monitor in monitors)
         {
             Paragraph(
                 detected,
@@ -916,7 +1273,7 @@ public sealed class SettingsWindow : Form
                 (string.Equals(monitor.DeviceName, _edit.Monitor.TargetDeviceName, StringComparison.OrdinalIgnoreCase) ? "  (used now)" : string.Empty));
         }
 
-        var defaults = Section(page, "First placement");
+        CardPanel defaults = Section(page, "First placement");
         Paragraph(defaults, "Used for a display the clock has not been positioned on yet. The clock appears near the upper-right corner of that display.");
         Slider(defaults, "Margin from the right edge", null, 0, 400, _edit.Monitor.DefaultMarginRight, " px", value =>
         {
@@ -936,7 +1293,7 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        var actions = Section(page, "Actions");
+        CardPanel actions = Section(page, "Actions");
         Action(actions, "Move to the default corner", () =>
         {
             _edit.Monitor.X = null;
@@ -952,27 +1309,28 @@ public sealed class SettingsWindow : Form
             _edit.Monitor.TargetDeviceName = null;
             _edit.Monitor.TargetFriendlyName = null;
             Changed();
-            ReloadPage("Displays");
+            ReloadPage(DisplaysPage);
         });
 
         return page;
     }
 
-    private Panel BuildBehaviourPage()
+    private StackPanel BuildBehaviourPage()
     {
-        var page = NewPage("Behaviour", "Hiding the clock while a chosen application is in front is handy for fullscreen video: the clock returns as soon as you switch back.");
+        StackPanel page = NewPage(BehaviourPage, "Hiding the clock while a chosen application is in front is handy for fullscreen video: the clock returns as soon as you switch back.");
 
-        var autoHide = Section(page, "Automatic hiding");
+        CardPanel autoHide = Section(page, "Automatic hiding");
         Check(autoHide, "Hide the clock while these applications are in front", null, _edit.Window.AutoHideEnabled, value =>
         {
             _edit.Window.AutoHideEnabled = value;
             Changed();
         });
 
+        int width = Px(250);
         var list = new ListBox
         {
-            Width = 250,
-            Height = 132,
+            Width = width,
+            Height = Px(120),
             Font = Theme.Body,
             BackColor = Theme.Field,
             ForeColor = Theme.Text,
@@ -985,9 +1343,33 @@ public sealed class SettingsWindow : Form
             list.Items.Add(name);
         }
 
-        var entry = new TextBox { Width = 168, Font = Theme.Body, BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
-        var add = MakeButton("Add", 76);
-        var remove = MakeButton("Remove", 176);
+        var entry = new TextBox
+        {
+            Width = width - Px(86),
+            Height = Px(28),
+            Font = Theme.Body,
+            BackColor = Theme.Field,
+            ForeColor = Theme.Text,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+
+        var add = MakeButton("Add", 78);
+        add.Height = Px(28);
+
+        var entryRow = new Panel
+        {
+            BackColor = Color.Transparent,
+            Width = width,
+            Height = Px(30),
+        };
+
+        entry.SetBounds(0, 0, width - Px(86), Px(28));
+        add.SetBounds(width - Px(78), 0, Px(78), Px(28));
+        entryRow.Controls.Add(entry);
+        entryRow.Controls.Add(add);
+
+        var remove = MakeButton("Remove", 120);
+        remove.Height = Px(28);
 
         add.Click += (_, _) =>
         {
@@ -1015,14 +1397,7 @@ public sealed class SettingsWindow : Form
             Changed();
         };
 
-        var controls = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Color.Transparent };
-        var entryRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 6) };
-        entryRow.Controls.Add(entry);
-        entryRow.Controls.Add(add);
-        controls.Controls.Add(entryRow);
-        controls.Controls.Add(list);
-        controls.Controls.Add(remove);
-
+        StackPanel controls = Column(width, Px(6), entryRow, list, remove);
         Row(autoHide, "Hidden for these applications", "Process name without .exe: vlc, mpv, chrome, PotPlayerMini64.", controls);
 
         Slider(autoHide, "Wait before showing again", "Gives a fullscreen player time to settle after you switch away.", 0, 10, _edit.Window.AutoHideDelaySeconds, " s", value =>
@@ -1036,32 +1411,31 @@ public sealed class SettingsWindow : Form
         return page;
     }
 
-    private Panel BuildShortcutsPage()
+    private StackPanel BuildShortcutsPage()
     {
-        var page = NewPage("Shortcuts", "Global shortcuts work even while another application has focus. A combination Windows or another program already owns is reported rather than silently ignored.");
+        StackPanel page = NewPage(ShortcutsPage, "Global shortcuts work even while another application has focus. A combination Windows or another program already owns is reported rather than silently ignored.");
 
-        var section = Section(page, "Global shortcuts");
+        CardPanel section = Section(page, "Global shortcuts");
         AddHotkey(section, "Show or hide the clock", _edit.Hotkeys.ShowHide);
         AddHotkey(section, "Turn click-through on or off", _edit.Hotkeys.ToggleClickThrough);
         AddHotkey(section, "Open settings", _edit.Hotkeys.OpenSettings);
-
         Paragraph(section, "Click a shortcut box and press the combination you want. Escape or Delete clears it.");
         return page;
     }
 
     private void AddHotkey(CardPanel card, string label, HotkeySettings hotkey)
     {
-        var box = new HotkeyBox(hotkey.Enabled ? HotkeyText.Format(hotkey.Modifiers, hotkey.VirtualKey) : string.Empty) { Width = 190 };
-        var warning = new Label
+        var box = new HotkeyBox(hotkey.Enabled ? HotkeyText.Format(hotkey.Modifiers, hotkey.VirtualKey) : string.Empty)
         {
-            Text = string.Empty,
-            Font = Theme.Small,
-            ForeColor = Color.FromArgb(0xFF, 0xB4, 0x6A),
-            AutoSize = false,
-            Width = Flow(card).Width,
-            Height = 16,
-            Margin = new Padding(0, 0, 0, 6),
+            Width = Px(190),
+            Height = Px(26),
         };
+
+        Label warning = TextBlock(string.Empty, Theme.Small, WarningColor, card.InnerWidth);
+        warning.Height = MeasureTextHeight(
+            "That shortcut needs Ctrl, Alt, Shift or Win together with a key.",
+            card.InnerWidth,
+            Theme.Small);
 
         box.HotkeyEntered += (modifiers, key) =>
         {
@@ -1087,14 +1461,14 @@ public sealed class SettingsWindow : Form
         };
 
         Row(card, label, null, box);
-        Flow(card).Controls.Add(warning);
+        card.Body.Controls.Add(warning);
     }
 
-    private Panel BuildStartupPage()
+    private StackPanel BuildStartupPage()
     {
-        var page = NewPage("Startup", "Start the clock automatically when you sign in. No administrator rights are needed: registration uses the per-user Windows startup key, which Task Manager's Startup tab also lists.");
+        StackPanel page = NewPage(StartupPage, "Start the clock automatically when you sign in. No administrator rights are needed: registration uses the per-user Windows startup key, which Task Manager's Startup tab also lists.");
 
-        var startup = Section(page, "Windows startup");
+        CardPanel startup = Section(page, "Windows startup");
 
         if (_environment.RunAtLoginSupported)
         {
@@ -1120,14 +1494,14 @@ public sealed class SettingsWindow : Form
             Changed();
         });
 
-        var mode = Section(page, "Mode and files");
+        CardPanel mode = Section(page, "Mode and files");
         Paragraph(mode, _environment.IsPortable
             ? $"Portable mode is active. Settings, log and presets are kept in {_environment.DataDirectory}."
             : $"Standard mode. Settings, log and presets are kept in {_environment.DataDirectory}. To switch to portable mode, create an empty file named portable.txt next to the executable.");
 
         Action(mode, "Open settings folder", () => OpenFolder(_environment.DataDirectory));
 
-        var transfer = Section(page, "Backup and transfer");
+        CardPanel transfer = Section(page, "Backup and transfer");
         Paragraph(transfer, "Export writes a readable JSON file with every setting. Import reads one back, after checking it.");
         Action(transfer, "Export settings…", ExportSettings);
         Action(transfer, "Import settings…", ImportSettings);
@@ -1135,21 +1509,21 @@ public sealed class SettingsWindow : Form
         return page;
     }
 
-    private Panel BuildAboutPage()
+    private StackPanel BuildAboutPage()
     {
-        var page = NewPage("Desktop Clock", "A minimal, native clock for Windows 11, made to sit on a second monitor while video plays fullscreen.");
+        StackPanel page = NewPage("Desktop Clock", "A minimal, native clock for Windows 11, made to sit on a second monitor while video plays fullscreen.");
 
-        var version = Section(page, "Version");
+        CardPanel version = Section(page, "Version");
         Paragraph(version, $"Version {_environment.ApplicationVersion}");
         Paragraph(version, (_environment.IsPortable ? "Portable mode. " : "Standard mode. ") + $"Settings and log: {_environment.DataDirectory}");
 
-        var cost = Section(page, "What it costs");
+        CardPanel cost = Section(page, "What it costs");
         Paragraph(cost, "The clock renders into a single ARGB bitmap and repaints only when the drawn text actually changes: once a minute with seconds hidden, once a second with seconds shown, and not at all while the clock is hidden. There are no background threads, no network access and no telemetry.");
 
-        var calendar = Section(page, "Calendar accuracy");
+        CardPanel calendar = Section(page, "Calendar accuracy");
         Paragraph(calendar, "Persian dates use the Solar Hijri leap-year rule with its irregular 33-year cycles (the Borkowski / Jalaali algorithm). The supported range is 1799 to 2254, and the automated tests check it against reference dates on every build. It agrees with the browser's Persian calendar on every day of that range except two 22nd-23rd century years (see Known limitations, §4a).");
 
-        var diagnostics = Section(page, "Diagnostics");
+        CardPanel diagnostics = Section(page, "Diagnostics");
         Action(diagnostics, "Open log folder", () => OpenFolder(_environment.DataDirectory));
 
         Action(diagnostics, "Restore all defaults", () =>
@@ -1166,7 +1540,7 @@ public sealed class SettingsWindow : Form
 
             DefaultSettings.RestoreDefaults(_edit);
             Changed();
-            ReloadPage("About");
+            ReloadPage(AboutPage);
         });
 
         return page;
@@ -1186,7 +1560,7 @@ public sealed class SettingsWindow : Form
     {
         SettingsCloner.CopyInto(_edit, _live);
         Applied?.Invoke(_live);
-        _statusText.Text = "Saved at " + DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + ".";
+        _statusText.Text = "Saved at " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ".";
     }
 
     private void ApplyAndClose()
@@ -1253,7 +1627,7 @@ public sealed class SettingsWindow : Form
             ? "Settings imported."
             : "Settings imported with repairs:\n\n" + string.Join('\n', notes.Take(6));
         MessageBox.Show(this, summary, "Import", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        ReloadPage("Startup");
+        ReloadPage(StartupPage);
     }
 
     private bool SafeGetRunAtLogin()
@@ -1321,26 +1695,45 @@ public sealed class SettingsWindow : Form
     {
         if (string.IsNullOrEmpty(text))
         {
-            return 16;
+            return font.Height + 2;
         }
 
-        Size proposed = TextRenderer.MeasureText(text, font, new Size(Math.Max(60, width), 0), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
-        return Math.Max(16, proposed.Height);
+        Size proposed = TextRenderer.MeasureText(
+            text,
+            font,
+            new Size(Math.Max(16, width), 0),
+            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+        return Math.Max(font.Height, proposed.Height) + 2;
     }
 
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
 
-        // The window frame follows the app's dark theme so it does not flash white.
-        NativeMethods.SetDarkTheme(Handle, dark: true);
-        NativeMethods.SetRoundedWindowCorners(Handle, rounded: true);
+        try
+        {
+            // The window frame follows the app's dark theme so it does not flash white.
+            NativeMethods.SetDarkTheme(Handle, dark: true);
+            NativeMethods.SetRoundedWindowCorners(Handle, rounded: true);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _log.Warn($"Could not theme the settings window frame: {ex.Message}");
+        }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         base.OnFormClosed(e);
-        ClosedByUser?.Invoke();
+
+        try
+        {
+            ClosedByUser?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _log.Error("A settings window listener failed while the window was closing.", ex);
+        }
     }
 
     private sealed record MonitorChoice(MonitorTarget Target, string? DeviceName, string Caption);

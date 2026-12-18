@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Runtime.InteropServices;
 
 namespace DesktopClock.App.Native;
@@ -79,6 +80,45 @@ public sealed class WindowManager
             NativeMethods.HWND_TOPMOST,
             0, 0, 0, 0,
             NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+    }
+
+    /// <summary>
+    /// True when a visible topmost window is in front of this one and overlaps
+    /// <paramref name="bounds"/>, so the topmost band has to be re-asserted.
+    /// </summary>
+    /// <remarks>
+    /// This is what tells the topmost keeper that re-asserting is actually
+    /// needed, so it does not call SetWindowPos every tick for nothing. The walk
+    /// starts at the top of the Z-order and stops at this window: only windows
+    /// above us are examined. A player's "always on top" window, or its
+    /// fullscreen borderless window promoted to topmost, is exactly what it finds.
+    /// </remarks>
+    public bool IsCoveredByTopmostWindow(Rectangle bounds)
+    {
+        IntPtr window = NativeMethods.GetTopWindow(IntPtr.Zero);
+        int guard = 0;
+
+        while (window != IntPtr.Zero && window != _handle && guard++ < 512)
+        {
+            long exStyle = NativeMethods.GetWindowLongPtr(window, NativeMethods.GWL_EXSTYLE).ToInt64();
+            bool topmost = (exStyle & NativeMethods.WS_EX_TOPMOST) != 0;
+
+            if (topmost
+                && NativeMethods.IsWindowVisible(window)
+                && !NativeMethods.IsIconic(window)
+                && NativeMethods.GetWindowRect(window, out NativeMethods.RECT rect))
+            {
+                var other = new Rectangle(rect.Left, rect.Top, rect.Width, rect.Height);
+                if (other.IntersectsWith(bounds))
+                {
+                    return true;
+                }
+            }
+
+            window = NativeMethods.GetWindow(window, (uint)NativeMethods.GW_HWNDNEXT);
+        }
+
+        return false;
     }
 
     /// <summary>Sets or clears WS_EX_TOPMOST from the window styles.</summary>

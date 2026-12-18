@@ -157,8 +157,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: v1.0.1
-          RELEASE_TITLE: Desktop Clock 1.0.1
+          RELEASE_TAG: v1.0.2
+          RELEASE_TITLE: Desktop Clock 1.0.2
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Release $RELEASE_TAG already exists; replacing its executable, docs and notes."

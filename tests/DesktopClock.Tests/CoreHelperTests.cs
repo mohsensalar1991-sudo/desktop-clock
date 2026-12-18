@@ -137,6 +137,12 @@ public sealed class CoreHelperTests
         {
             Assert.False(string.IsNullOrWhiteSpace(EnumDisplay.Describe(value)));
         }
+
+        // The clock alignment added in v1.0.2 is shown in a combo box too.
+        foreach (var value in Enum.GetValues<TextAlignment>())
+        {
+            Assert.False(string.IsNullOrWhiteSpace(EnumDisplay.Describe(value)));
+        }
     }
 
     [Fact]
@@ -155,8 +161,33 @@ public sealed class CoreHelperTests
             Assert.Equal(preset.ClockFontSize, settings.Clock.FontSize);
             Assert.Equal(preset.PersianDateColor, settings.Dates.Persian.Color);
             Assert.Equal(preset.GregorianDateColor, settings.Dates.Gregorian.Color);
+            Assert.Equal(preset.ShadowOpacity, settings.Appearance.ShadowOpacity);
+            Assert.Equal(preset.CardShadow, settings.Appearance.CardShadow);
+            Assert.Equal(preset.ClockAlignment, settings.Clock.Alignment);
+            Assert.Equal(preset.FontWeights.Persian, settings.Dates.Persian.FontWeight);
+            Assert.Equal(preset.FontWeights.Gregorian, settings.Dates.Gregorian.FontWeight);
             Assert.Equal(preset.Name, settings.ActivePreset);
         }
+    }
+
+    [Fact]
+    public void AShadowAndAlignmentTravelWithAPreset()
+    {
+        var settings = DefaultSettings.Create();
+        settings.Clock.Alignment = TextAlignment.Left;
+        settings.Appearance.CardShadow = 60;
+        settings.Appearance.ShadowOpacity = 15;
+
+        var preset = AppearancePreset.FromSettings("Shadowed", settings);
+        var restored = DefaultSettings.Create();
+        preset.ApplyTo(restored);
+
+        Assert.Equal(TextAlignment.Left, restored.Clock.Alignment);
+        Assert.Equal(60, restored.Appearance.CardShadow);
+        Assert.Equal(15, restored.Appearance.ShadowOpacity);
+        Assert.Equal(TextAlignment.Left, preset.ClockAlignment);
+        Assert.Equal(60, preset.CardShadow);
+        Assert.Equal(15, preset.ShadowOpacity);
     }
 
     [Fact]

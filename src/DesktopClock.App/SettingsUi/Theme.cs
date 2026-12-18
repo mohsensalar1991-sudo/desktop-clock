@@ -35,72 +35,7 @@ internal static class Theme
     public static readonly Font Heading = new("Segoe UI", 15f, FontStyle.Regular, GraphicsUnit.Point);
     public static readonly Font SectionHeading = new("Segoe UI", 9.75f, FontStyle.Bold, GraphicsUnit.Point);
 
-    /// <summary>Applies the dark theme to a control tree, including nested containers.</summary>
-    public static void Apply(Control control)
-    {
-        switch (control)
-        {
-            case Label label:
-                label.ForeColor = label.ForeColor == Color.Empty ? Text : label.ForeColor;
-                label.BackColor = Color.Transparent;
-                break;
-
-            case CheckBox check:
-                check.ForeColor = Text;
-                check.BackColor = Color.Transparent;
-                check.FlatStyle = FlatStyle.Flat;
-                break;
-
-            case RadioButton radio:
-                radio.ForeColor = Text;
-                radio.BackColor = Color.Transparent;
-                radio.FlatStyle = FlatStyle.Flat;
-                break;
-
-            case TextBox text:
-                text.BackColor = Field;
-                text.ForeColor = Text;
-                text.BorderStyle = BorderStyle.FixedSingle;
-                break;
-
-            case ComboBox combo:
-                combo.BackColor = Field;
-                combo.ForeColor = Text;
-                combo.FlatStyle = FlatStyle.Flat;
-                break;
-
-            case ListBox list:
-                list.BackColor = Field;
-                list.ForeColor = Text;
-                list.BorderStyle = BorderStyle.FixedSingle;
-                break;
-
-            case NumericUpDown numeric:
-                numeric.BackColor = Field;
-                numeric.ForeColor = Text;
-                numeric.BorderStyle = BorderStyle.FixedSingle;
-                break;
-
-            case Button button:
-                button.FlatStyle = FlatStyle.Flat;
-                button.FlatAppearance.BorderColor = Divider;
-                button.BackColor = Card;
-                button.ForeColor = Text;
-                button.UseVisualStyleBackColor = false;
-                break;
-
-            case Panel panel:
-                panel.BackColor = panel.BackColor == Color.Empty ? Page : panel.BackColor;
-                break;
-        }
-
-        foreach (Control child in control.Controls)
-        {
-            Apply(child);
-        }
-    }
-
-    /// <summary>A rounded rectangle path for owner-drawn panels and swatches.</summary>
+    /// <summary>Rounded rectangle path for owner-drawn panels and swatches.</summary>
     public static GraphicsPath RoundedPath(Rectangle bounds, int radius)
     {
         var path = new GraphicsPath();
@@ -126,6 +61,152 @@ internal static class Theme
 }
 
 /// <summary>
+/// A vertical stack that positions its children itself, top to bottom, each at
+/// the width the stack has and the height the child sets.
+/// </summary>
+/// <remarks>
+/// <para>
+/// This is the replacement for the nested <c>AutoSize</c> + <c>Dock = Top</c>
+/// panels of v1.0.1, which left the settings window blank on a real machine.
+/// The layout is explicit: every child has a height fixed by whoever creates it
+/// (a measured label, a card around its rows), and the stack only decides the
+/// positions, so nothing depends on the order in which WinForms measures
+/// auto-sized, docked controls.
+/// </para>
+/// <para>
+/// A child with a height of 0 is hidden for layout purposes and takes no space.
+/// </para>
+/// </remarks>
+internal sealed class StackPanel : Panel
+{
+    public StackPanel()
+    {
+        DoubleBuffered = true;
+        BackColor = Color.Transparent;
+        Padding = new Padding(0);
+        Margin = new Padding(0);
+        AutoScroll = false;
+    }
+
+    /// <summary>Vertical space between two children.</summary>
+    public int Gap { get; set; } = 8;
+
+    /// <summary>Width to assume before the stack has a real width (first layout).</summary>
+    public int DesignWidth { get; set; } = 560;
+
+    public int ContentWidth => Math.Max(1, (ClientSize.Width > 0 ? ClientSize.Width : DesignWidth) - Padding.Horizontal);
+
+    /// <summary>Height the children need, padding included.</summary>
+    public int ContentHeight
+    {
+        get
+        {
+            int height = Padding.Vertical;
+            bool any = false;
+
+            foreach (Control child in Controls)
+            {
+                if (!child.Visible || child.Height <= 0)
+                {
+                    continue;
+                }
+
+                height += child.Height + Gap;
+                any = true;
+            }
+
+            return Math.Max(1, any ? height - Gap : height);
+        }
+    }
+
+    /// <summary>Positions every visible child; safe to call at any time.</summary>
+    public void ArrangeChildren()
+    {
+        int width = ContentWidth;
+        int y = Padding.Top;
+
+        foreach (Control child in Controls)
+        {
+            if (!child.Visible || child.Height <= 0)
+            {
+                continue;
+            }
+
+            child.SetBounds(Padding.Left, y, width, child.Height);
+            y += child.Height + Gap;
+        }
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        ArrangeChildren();
+    }
+}
+
+/// <summary>
+/// A card-style container with a rounded background and one vertical stack of
+/// rows inside it.
+/// </summary>
+internal sealed class CardPanel : Panel
+{
+    public CardPanel()
+    {
+        DoubleBuffered = true;
+        BackColor = Color.Transparent;
+        Padding = new Padding(16, 14, 16, 12);
+        Margin = new Padding(0);
+
+        Body = new StackPanel { Gap = 6, Padding = new Padding(0) };
+        Controls.Add(Body);
+    }
+
+    /// <summary>The rows of the card, in order.</summary>
+    public StackPanel Body { get; }
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public int Radius { get; set; } = 10;
+
+    /// <summary>Width available for the rows (the card width less its padding).</summary>
+    public int InnerWidth => Math.Max(1, Width - Padding.Horizontal);
+
+    /// <summary>Sizes the card to its rows and lays them out; returns the height.</summary>
+    public int Fit()
+    {
+        int width = Width > 0 ? Width : 560 + Padding.Horizontal;
+        Width = width;
+        Body.SetBounds(Padding.Left, Padding.Top, Math.Max(1, width - Padding.Horizontal), Body.ContentHeight);
+        Body.ArrangeChildren();
+        int needed = Body.ContentHeight + Padding.Vertical;
+        if (Height != needed)
+        {
+            Height = needed;
+        }
+
+        return needed;
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        _ = Fit();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Theme.RoundedPath(new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1)), Radius);
+        using var brush = new SolidBrush(Theme.Card);
+        e.Graphics.FillPath(brush, path);
+
+        using var pen = new Pen(Theme.Divider);
+        e.Graphics.DrawPath(pen, path);
+    }
+}
+
+/// <summary>
 /// A slider with a numeric readout on its right, used for every size, opacity
 /// and spacing setting.
 /// </summary>
@@ -136,13 +217,16 @@ internal sealed class ValueSlider : Panel
     private readonly string _suffix;
     private readonly double _divisor;
 
-    public ValueSlider(double minimum, double maximum, double value, string suffix, Action<double> onChange, bool integral = true)
+    public ValueSlider(double minimum, double maximum, double value, string suffix, Action<double> onChange, bool integral = true, float scale = 1f)
     {
         _suffix = suffix;
         _divisor = integral ? 1 : 10;
+        float factor = scale > 0.1f ? scale : 1f;
+        int Px(int value) => (int)Math.Round(value * factor);
+
         BackColor = Color.Transparent;
-        Height = 34;
-        Width = 300;
+        Height = Px(34);
+        Width = Px(300);
 
         _track = new TrackBar
         {
@@ -153,17 +237,17 @@ internal sealed class ValueSlider : Panel
             SmallChange = 1,
             LargeChange = Math.Max(1, (int)Math.Round((maximum - minimum) * _divisor / 10)),
             AutoSize = false,
-            Height = 30,
-            Width = 220,
+            Height = Px(30),
+            Width = Px(220),
             Location = new Point(0, 0),
         };
 
         _readout = new Label
         {
             AutoSize = false,
-            Width = 68,
-            Height = 24,
-            Location = new Point(226, 4),
+            Width = Px(68),
+            Height = Px(24),
+            Location = new Point(Px(226), Px(4)),
             TextAlign = ContentAlignment.MiddleRight,
             Font = Theme.Small,
             ForeColor = Theme.Muted,
@@ -223,13 +307,12 @@ internal sealed class ColorSwatchButton : Button
     {
         base.OnClick(e);
 
+        uint current = ColorUtil.ParseOr(_hex, 0xFFFFFFFF);
         using var dialog = new ColorDialog
         {
             FullOpen = true,
             AnyColor = true,
-            Color = Color.FromArgb(ColorUtil.Red(ColorUtil.ParseOr(_hex, 0xFFFFFFFF)),
-                                   ColorUtil.Green(ColorUtil.ParseOr(_hex, 0xFFFFFFFF)),
-                                   ColorUtil.Blue(ColorUtil.ParseOr(_hex, 0xFFFFFFFF))),
+            Color = Color.FromArgb(ColorUtil.Red(current), ColorUtil.Green(current), ColorUtil.Blue(current)),
         };
 
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
@@ -237,7 +320,6 @@ internal sealed class ColorSwatchButton : Button
             return;
         }
 
-        uint current = ColorUtil.ParseOr(_hex, 0xFFFFFFFF);
         _hex = ColorUtil.ToHex(ColorUtil.FromArgb(
             ColorUtil.Alpha(current),
             dialog.Color.R,
@@ -324,16 +406,7 @@ internal sealed class HotkeyBox : TextBox
         e.Handled = true;
         e.SuppressKeyPress = true;
 
-        if (e.KeyCode == Keys.Escape)
-        {
-            _modifiers = 0;
-            _virtualKey = 0;
-            Text = string.Empty;
-            HotkeyEntered?.Invoke(0, 0);
-            return;
-        }
-
-        if (e.KeyCode == Keys.Back || e.KeyCode == Keys.Delete)
+        if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.Back || e.KeyCode == Keys.Delete)
         {
             _modifiers = 0;
             _virtualKey = 0;
@@ -403,41 +476,6 @@ internal sealed class HotkeyBox : TextBox
     }
 }
 
-/// <summary>A card-style container that draws a rounded background.</summary>
-internal sealed class CardPanel : Panel
-{
-    public CardPanel()
-    {
-        DoubleBuffered = true;
-        BackColor = Color.Transparent;
-        Padding = new Padding(16, 14, 16, 12);
-    }
-
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int Radius { get; set; } = 10;
-
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public bool Fill { get; set; } = true;
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        base.OnPaint(e);
-
-        if (!Fill)
-        {
-            return;
-        }
-
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var path = Theme.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), Radius);
-        using var brush = new SolidBrush(Theme.Card);
-        e.Graphics.FillPath(brush, path);
-
-        using var pen = new Pen(Theme.Divider);
-        e.Graphics.DrawPath(pen, path);
-    }
-}
-
 /// <summary>Navigation entry: a glyph plus a caption, highlighted when selected.</summary>
 internal sealed class NavButton : Button
 {
@@ -448,8 +486,8 @@ internal sealed class NavButton : Button
     {
         _glyph = glyph;
         Text = caption;
+        Width = 186;
         Height = 38;
-        Dock = DockStyle.Top;
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
         TextAlign = ContentAlignment.MiddleLeft;
@@ -489,7 +527,7 @@ internal sealed class NavButton : Button
         TextRenderer.DrawText(
             e.Graphics,
             _glyph,
-            _glyphFont ??= new Font("Segoe Fluent Icons, Segoe MDL2 Assets", 10f),
+            _glyphFont ??= new Font("Segoe MDL2 Assets", 10f),
             new Rectangle(Width - 30, 0, 24, Height),
             _selected ? Theme.Accent : Theme.Muted,
             TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);

@@ -6,6 +6,14 @@ namespace DesktopClock.Core.Settings;
 // registered in SettingsSerializer), so a value can never be silently shifted
 // by reordering in a future version, and a hand-edited file stays readable.
 
+/// <summary>Horizontal alignment of the text lines inside the card.</summary>
+public enum TextAlignment
+{
+    Left = 0,
+    Center = 1,
+    Right = 2,
+}
+
 public enum TimeDesignatorMode
 {
     None = 0,

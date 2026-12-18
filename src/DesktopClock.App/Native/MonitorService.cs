@@ -188,18 +188,50 @@ public static class MonitorService
     }
 
     /// <summary>Monitor containing a physical point, or the nearest one.</summary>
+    /// <remarks>
+    /// The nearest, not the primary: when the pointer is in the gap between two
+    /// displays of different sizes (or on the edge of a rotated one) a fallback
+    /// to the primary would make a drag jump across the desktop.
+    /// </remarks>
     public static MonitorInfo GetMonitorAt(IReadOnlyList<MonitorInfo> monitors, int x, int y)
     {
         ArgumentNullException.ThrowIfNull(monitors);
+        if (monitors.Count == 0)
+        {
+            throw new ArgumentException("At least one monitor is required.", nameof(monitors));
+        }
+
+        MonitorInfo nearest = monitors[0];
+        long nearestDistance = long.MaxValue;
+
         foreach (var monitor in monitors)
         {
             if (monitor.Bounds.Contains(x, y))
             {
                 return monitor;
             }
+
+            long distance = DistanceSquared(monitor.Bounds, x, y);
+            if (distance < nearestDistance)
+            {
+                nearestDistance = distance;
+                nearest = monitor;
+            }
         }
 
-        return GetPrimary([.. monitors]);
+        return nearest;
+    }
+
+    /// <summary>
+    /// Squared distance from a point to a rectangle; 0 inside. Squared because
+    /// only the order matters, and it cannot overflow the way a distance with a
+    /// square root would for coordinates far off-screen.
+    /// </summary>
+    internal static long DistanceSquared(System.Drawing.Rectangle rect, int x, int y)
+    {
+        long dx = x < rect.Left ? rect.Left - x : x > rect.Right ? x - rect.Right : 0;
+        long dy = y < rect.Top ? rect.Top - y : y > rect.Bottom ? y - rect.Bottom : 0;
+        return (dx * dx) + (dy * dy);
     }
 
     /// <summary>

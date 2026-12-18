@@ -250,7 +250,14 @@ public sealed class ClockApplicationContext : ApplicationContext
     {
         _watcher.SetWatchedProcesses(_settings.Window.HiddenForProcesses);
 
-        if (_settings.Window.AutoHideEnabled && _settings.Window.HiddenForProcesses.Count > 0)
+        bool autoHide = _settings.Window.AutoHideEnabled && _settings.Window.HiddenForProcesses.Count > 0;
+        bool topmostGuard = _settings.Window.AlwaysOnTop && _settings.Startup.RaiseOverFullscreen;
+
+        // The foreground hook serves both features: auto-hide, and the topmost
+        // guard, which needs to know the moment a player takes the foreground so
+        // the topmost band can be re-asserted at once instead of on the slow
+        // fallback interval.
+        if (autoHide || topmostGuard)
         {
             _watcher.Start();
         }
@@ -264,6 +271,15 @@ public sealed class ClockApplicationContext : ApplicationContext
     private void OnForegroundChanged(string processName)
     {
         _foregroundProcessName = processName;
+
+        // Raising our own window to re-assert the topmost band produces a
+        // foreground event for our own process; it must not schedule a reveal.
+        if (string.Equals(processName, "desktopclock", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _widget.OnForegroundApplicationChanged();
 
         if (!_settings.Window.AutoHideEnabled)
         {
@@ -288,13 +304,6 @@ public sealed class ClockApplicationContext : ApplicationContext
         }
 
         int delay = Math.Clamp(_settings.Window.AutoHideDelaySeconds, 0, 600);
-
-        // Raising our own window to re-assert the topmost band produces a
-        // foreground event for our own process; it must not schedule a reveal.
-        if (string.Equals(processName, "desktopclock", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
 
         if (delay == 0)
         {

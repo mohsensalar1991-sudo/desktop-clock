@@ -57,6 +57,14 @@ public static class EnumDisplay
         _ => value.ToString(),
     };
 
+    public static string Describe(Settings.TextAlignment value) => value switch
+    {
+        Settings.TextAlignment.Left => "Left",
+        Settings.TextAlignment.Center => "Centre",
+        Settings.TextAlignment.Right => "Right",
+        _ => value.ToString(),
+    };
+
     public static string Describe(Settings.MonitorTarget value) => value switch
     {
         Settings.MonitorTarget.Automatic => "Remember position (recommended)",

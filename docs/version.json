@@ -2,7 +2,7 @@
   "name": "Desktop Clock",
   "short_name": "Clock",
   "description": "Minimal native Windows 11 desktop clock with Persian and Gregorian dates.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "license": "MIT",
   "repository": "https://github.com/mohsensalar1991-sudo/desktop-clock",
   "platforms": ["windows"],
@@ -12,9 +12,12 @@
     "12/24-hour clock with optional seconds",
     "Persian and English numerals",
     "Transparent, semi-transparent and solid backgrounds with rounded corners",
+    "Fixed-size background by default, with an option to follow the text",
+    "Independent text shadow and card shadow",
+    "Clock alignment inside the card",
     "Three built-in appearance presets",
     "Multi-monitor placement with per-monitor DPI and reconnection recovery",
-    "Always on top, click-through, position lock",
+    "Always on top over borderless fullscreen video, click-through, position lock",
     "Configurable global hotkeys",
     "Auto-hide while selected applications are in front",
     "System tray control",
@@ -28,6 +31,16 @@
       "Single instance: named mutex for exclusion, registered window message for hand-over",
       "Global hotkeys now reach the application (WM_HOTKEY arrives on the thread queue)",
       "Version information is written into the EXE"
+    ],
+    "1.0.2": [
+      "Blank settings window: pages are laid out explicitly instead of by nested auto-sized docked panels",
+      "Settings window re-laid out for the DPI of the display it opens on",
+      "Dragging the clock to another display no longer springs back to the primary display",
+      "Pointer between displays resolves to the nearest display, not the primary",
+      "Remembered display is kept while unplugged and restored when it returns",
+      "Always on top re-asserts only when a topmost window actually covers the clock, without taking focus",
+      "Fixed background size by default; configuration schema 2 turns it on for 1.0.0/1.0.1 files",
+      "New settings controls: clock alignment, text shadow, card shadow, fixed background size, independent date fonts and weights"
     ]
   },
   "publishing": {

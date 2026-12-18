@@ -33,6 +33,11 @@ public static class SettingsValidator
         clock.FontSize = ClampSize(clock.FontSize, 64, notes, "Clock font size");
         clock.FontWeight = ClampWeight(clock.FontWeight, notes, "Clock font weight");
         clock.Color = NormalizeColor(clock.Color, "#FFFFFFFF", notes, "Clock colour");
+        if (!Enum.IsDefined(clock.Alignment))
+        {
+            notes.Add($"Clock alignment {(int)clock.Alignment} is not recognised; using centre.");
+            clock.Alignment = TextAlignment.Center;
+        }
 
         var dates = settings.Dates ??= new DateSettings();
         var persian = dates.Persian ??= new PersianDateSettings();
@@ -59,6 +64,7 @@ public static class SettingsValidator
         appearance.Padding = Clamp(appearance.Padding, 0, 160, 24, notes, "Padding", onlyIfOutOfRange: true);
         appearance.LineGap = Clamp(appearance.LineGap, 0, 80, 6, notes, "Line gap", onlyIfOutOfRange: true);
         appearance.ShadowOpacity = Clamp(appearance.ShadowOpacity, 0, 100, 55, notes, "Shadow opacity", onlyIfOutOfRange: true);
+        appearance.CardShadow = Clamp(appearance.CardShadow, 0, 100, 0, notes, "Card shadow", onlyIfOutOfRange: true);
         appearance.MinWidth = Clamp(appearance.MinWidth, 0, 4000, 0, notes, "Minimum width", onlyIfOutOfRange: true);
         appearance.MinHeight = Clamp(appearance.MinHeight, 0, 4000, 0, notes, "Minimum height", onlyIfOutOfRange: true);
         if (appearance.BackgroundMode == BackgroundMode.Transparent && appearance.ShowBorder && appearance.BorderThickness == 0)

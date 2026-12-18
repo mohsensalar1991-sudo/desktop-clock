@@ -1,6 +1,6 @@
 {
   "//": "Example Desktop Clock configuration. Copy to %LOCALAPPDATA%\\DesktopClock\\settings.json (or beside the EXE in portable mode). Every value below is optional: anything missing keeps its default, and any invalid value is repaired and logged rather than rejected.",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "activePreset": "Classic",
 
   "clock": {
@@ -14,6 +14,7 @@
     "fontSize": 66,
     "fontWeight": 700,
     "color": "#FFFFFFFF",
+    "alignment": "Center",
     "italic": false,
     "strikeout": false
   },
@@ -54,9 +55,10 @@
     "lineGap": 6,
     "textStyle": "Shadow",
     "shadowOpacity": 55,
+    "cardShadow": 0,
     "minWidth": 0,
     "minHeight": 0,
-    "fixedSize": false
+    "fixedSize": true
   },
 
   "window": {

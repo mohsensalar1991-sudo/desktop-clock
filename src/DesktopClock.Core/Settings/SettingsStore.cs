@@ -184,10 +184,15 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// Upgrades older schema versions in place. Version 1 is the first release,
-    /// so there is nothing to migrate yet; the hook exists so a future version
-    /// never has to guess.
+    /// Upgrades older schema versions in place.
     /// </summary>
+    /// <remarks>
+    /// Schema 1 (v1.0.0 and v1.0.1) wrote <c>fixedSize</c> but never used it,
+    /// so every v1 file carries <c>false</c>. The fixed background is the new
+    /// default, and a stored <c>false</c> from that version does not mean the
+    /// user chose it — so it is switched on during the upgrade. From schema 2 on,
+    /// the stored value is the user's.
+    /// </remarks>
     private static void Migrate(AppSettings settings, List<string> notes)
     {
         if (settings.SchemaVersion <= 0)
@@ -196,7 +201,14 @@ public sealed class SettingsStore
             notes.Add("Configuration had no schema version; assumed version 1.");
         }
 
-        // Future: while (settings.SchemaVersion < AppSettings.CurrentSchemaVersion) { ... }
+        if (settings.SchemaVersion < 2)
+        {
+            settings.Appearance ??= new AppearanceSettings();
+            settings.Appearance.FixedSize = true;
+            notes.Add("Configuration upgraded to schema 2: fixed background size is now enabled.");
+            settings.SchemaVersion = 2;
+        }
+
         if (settings.SchemaVersion > AppSettings.CurrentSchemaVersion)
         {
             notes.Add($"Configuration was written by a newer version (schema {settings.SchemaVersion}); unknown values were ignored.");

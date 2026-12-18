@@ -260,6 +260,81 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Contains(result.Notes, note => note.Contains("newer version", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// v1.0.0 and v1.0.1 wrote <c>fixedSize: false</c> without ever using it,
+    /// so a file from either version must come out of the upgrade with the
+    /// fixed background on. The upgrade is the default of v1.0.2.
+    /// </summary>
+    [Fact]
+    public void SchemaOneUpgradesToAFixedBackground()
+    {
+        var store = new SettingsStore(_environment);
+        File.WriteAllText(
+            store.Path,
+            """
+            {
+              "schemaVersion": 1,
+              "appearance": { "backgroundOpacity": 80, "fixedSize": false }
+            }
+            """);
+
+        var result = store.Load();
+
+        Assert.True(result.Settings.Appearance.FixedSize);
+        Assert.Equal(AppSettings.CurrentSchemaVersion, result.Settings.SchemaVersion);
+        Assert.Equal(80, result.Settings.Appearance.BackgroundOpacity);
+        Assert.Contains(result.Notes, note => note.Contains("schema 2", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A choice made in v1.0.2 or later is the user's and must survive a load.</summary>
+    [Fact]
+    public void SchemaTwoKeepsTheStoredFixedSizeChoice()
+    {
+        var store = new SettingsStore(_environment);
+        File.WriteAllText(
+            store.Path,
+            """
+            {
+              "schemaVersion": 2,
+              "appearance": { "fixedSize": false, "cardShadow": 40 },
+              "clock": { "alignment": "Left" }
+            }
+            """);
+
+        var result = store.Load();
+
+        Assert.False(result.Settings.Appearance.FixedSize);
+        Assert.Equal(40, result.Settings.Appearance.CardShadow);
+        Assert.Equal(TextAlignment.Left, result.Settings.Clock.Alignment);
+        Assert.DoesNotContain(result.Notes, note => note.Contains("schema 2", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void FixedSizeIsOnByDefault()
+    {
+        Assert.True(new AppearanceSettings().FixedSize);
+        Assert.True(DefaultSettings.Create().Appearance.FixedSize);
+        Assert.Equal(AppSettings.CurrentSchemaVersion, DefaultSettings.Create().SchemaVersion);
+    }
+
+    [Fact]
+    public void CardShadowAndAlignmentAreValidated()
+    {
+        var settings = DefaultSettings.Create();
+        settings.Appearance.CardShadow = 500;
+        settings.Clock.Alignment = (TextAlignment)42;
+
+        var notes = SettingsValidator.Normalize(settings);
+
+        Assert.InRange(settings.Appearance.CardShadow, 0, 100);
+        Assert.Equal(TextAlignment.Center, settings.Clock.Alignment);
+        Assert.NotEmpty(notes);
+
+        settings.Appearance.CardShadow = -5;
+        Assert.NotEmpty(SettingsValidator.Normalize(settings));
+        Assert.InRange(settings.Appearance.CardShadow, 0, 100);
+    }
+
     [Fact]
     public void CloningIsDeep()
     {

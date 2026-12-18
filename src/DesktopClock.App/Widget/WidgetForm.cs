@@ -56,6 +56,13 @@ public sealed class WidgetForm : Form
     private bool _suppressPersist;
     private bool _rendering;
     private ContextMenuStrip? _contextMenu;
+    private int _topmostIntervalMs = 1000;
+    private int _quietTopmostTicks;
+    private int? _preferredX;
+    private int? _preferredY;
+    private bool _onFallbackMonitor;
+    private bool _followWidgetBounds;
+    private bool _missingMonitorLogged;
 
     public WidgetForm(AppSettings settings, ClockRenderer renderer, ILog log)
     {
@@ -135,6 +142,7 @@ public sealed class WidgetForm : Form
         ApplyClickThrough();
         RequestRender(force: true);
         UpdateVisibility();
+        RestartTopmostGuard();
     }
 
     /// <summary>Restores the saved position, applies window styles, and shows the clock.</summary>
@@ -145,18 +153,17 @@ public sealed class WidgetForm : Form
         _window.SetTopmost(_settings.Window.AlwaysOnTop);
         ApplyClickThrough();
 
+        _preferredX = _settings.Monitor.X;
+        _preferredY = _settings.Monitor.Y;
         _hiddenByUser = !_settings.Window.Visible;
         PlaceAtSavedPosition();
         RequestRender(force: true);
 
         _shown = true;
         UpdateVisibility();
+        RestartTopmostGuard();
 
         _ticker.Start();
-        if (_settings.Startup.RaiseOverFullscreen)
-        {
-            _topmostKeeper.Start();
-        }
     }
 
     /// <summary>Shows or hides the clock without ending the process.</summary>
@@ -169,10 +176,7 @@ public sealed class WidgetForm : Form
         if (visible)
         {
             RequestRender(force: true);
-            if (_settings.Startup.RaiseOverFullscreen && _settings.Window.AlwaysOnTop)
-            {
-                _topmostKeeper.Start();
-            }
+            RestartTopmostGuard();
         }
 
         StateChanged?.Invoke();
@@ -206,8 +210,10 @@ public sealed class WidgetForm : Form
     /// <summary>Recomputes the frame and pushes it to the screen when it changed.</summary>
     public void RequestRender(bool force = false)
     {
-        if (IsDisposed || _rendering)
+        if (IsDisposed || _rendering || _dragging)
         {
+            // While the user is dragging, the drag loop owns the position: a
+            // render from the remembered point would pull the clock back.
             return;
         }
 
@@ -245,6 +251,14 @@ public sealed class WidgetForm : Form
 
             var position = ComputePosition(monitor, frame);
             Push(position, preferredAvailable);
+
+            if (!_onFallbackMonitor)
+            {
+                // Placement is done: from now on the display the clock sits on is
+                // the one under it, so a drag to another display is followed
+                // rather than pulled back to the remembered device name.
+                _followWidgetBounds = true;
+            }
         }
         catch (Exception ex) when (ex is ExternalException or ArgumentException or OutOfMemoryException or InvalidOperationException)
         {
@@ -274,9 +288,14 @@ public sealed class WidgetForm : Form
 
         WidgetBounds = new Rectangle(position.X, position.Y, _surface.Width, _surface.Height);
 
-        if (!preferredMonitorAvailable)
+        if (!preferredMonitorAvailable && !_missingMonitorLogged)
         {
+            _missingMonitorLogged = true;
             _log.Warn($"The remembered display \"{_settings.Monitor.TargetDeviceName}\" is not connected; showing the clock on {CurrentMonitor?.DeviceName} until it returns.");
+        }
+        else if (preferredMonitorAvailable)
+        {
+            _missingMonitorLogged = false;
         }
     }
 
@@ -285,7 +304,7 @@ public sealed class WidgetForm : Form
         int x;
         int y;
 
-        if (_settings.Monitor.X is int savedX && _settings.Monitor.Y is int savedY)
+        if (!_onFallbackMonitor && _settings.Monitor.X is int savedX && _settings.Monitor.Y is int savedY)
         {
             x = savedX;
             y = savedY;
@@ -317,15 +336,34 @@ public sealed class WidgetForm : Form
 
     private (MonitorInfo Monitor, bool PreferredAvailable) ResolveTargetMonitor(IReadOnlyList<MonitorInfo> monitors, Rectangle? current)
     {
-        bool preferPrimary = _settings.Monitor.Target == MonitorTarget.Primary;
-        string? target = preferPrimary ? null : _settings.Monitor.TargetDeviceName;
+        if (_settings.Monitor.Target == MonitorTarget.Primary)
+        {
+            return MonitorService.ResolveMonitor(monitors, null, null, preferPrimary: true);
+        }
 
-        Rectangle? savedBounds = _settings.Monitor.X is int sx && _settings.Monitor.Y is int sy
+        if (_settings.Monitor.Target == MonitorTarget.Automatic)
+        {
+            if (_followWidgetBounds && !_onFallbackMonitor && current is { Width: > 0 } bounds)
+            {
+                // "Remember position": the display the clock lives on is the one
+                // under it. Resolving by the remembered device name instead
+                // pinned it to the display it was first placed on, and pulled a
+                // dragged clock back to the primary.
+                var under = MonitorService.GetMonitorAt(monitors, bounds.Left + (bounds.Width / 2), bounds.Top + (bounds.Height / 2));
+                return (under, true);
+            }
+
+            return MonitorService.ResolveMonitor(monitors, _settings.Monitor.TargetDeviceName, SavedBounds(current), preferPrimary: false);
+        }
+
+        // A specific display: by name, then by the remembered bounds, then the primary.
+        return MonitorService.ResolveMonitor(monitors, _settings.Monitor.TargetDeviceName, SavedBounds(current), preferPrimary: false);
+    }
+
+    private Rectangle? SavedBounds(Rectangle? current) =>
+        _settings.Monitor.X is int sx && _settings.Monitor.Y is int sy && !_onFallbackMonitor
             ? new Rectangle(sx, sy, Math.Max(1, current?.Width ?? 1), Math.Max(1, current?.Height ?? 1))
             : current;
-
-        return MonitorService.ResolveMonitor(monitors, target, savedBounds, preferPrimary);
-    }
 
     /// <summary>Puts the clock back on its remembered display and position.</summary>
     public void PlaceAtSavedPosition()
@@ -333,11 +371,15 @@ public sealed class WidgetForm : Form
         var monitors = MonitorService.GetMonitors();
         var (monitor, available) = ResolveTargetMonitor(monitors, null);
         CurrentMonitor = monitor;
+        _onFallbackMonitor = !available;
+        _followWidgetBounds = false;
 
         if (!available)
         {
-            // The preferred display is gone. Show somewhere reachable, but leave the
-            // remembered coordinates alone so the clock returns when it comes back.
+            // The preferred display is gone. The clock is shown at the default
+            // corner of the display that is there, but the remembered position
+            // stays in _preferredX/_preferredY so the clock returns when that
+            // display does.
             var fallback = MonitorService.GetDefaultPosition(
                 monitor,
                 1,
@@ -345,16 +387,13 @@ public sealed class WidgetForm : Form
                 _settings.Monitor.DefaultMarginRight,
                 _settings.Monitor.DefaultMarginTop);
 
-            _suppressPersist = true;
-            try
-            {
-                _settings.Monitor.X = fallback.X;
-                _settings.Monitor.Y = fallback.Y;
-            }
-            finally
-            {
-                _suppressPersist = false;
-            }
+            _settings.Monitor.X = fallback.X;
+            _settings.Monitor.Y = fallback.Y;
+        }
+        else if (_preferredX is int preferredX && _preferredY is int preferredY)
+        {
+            _settings.Monitor.X = preferredX;
+            _settings.Monitor.Y = preferredY;
         }
     }
 
@@ -403,6 +442,7 @@ public sealed class WidgetForm : Form
                 _window.RaiseTopmost();
             }
 
+            RestartTopmostGuard();
             _ticker.Start();
             return;
         }
@@ -432,17 +472,85 @@ public sealed class WidgetForm : Form
 
     private void OnKeepTopmost(object? sender, EventArgs e)
     {
-        if (_settings.Window.AlwaysOnTop && IsWidgetVisible)
+        _topmostKeeper.Stop();
+
+        if (!_settings.Window.AlwaysOnTop || !_settings.Startup.RaiseOverFullscreen || !IsWidgetVisible)
+        {
+            return;
+        }
+
+        // Only pay for a SetWindowPos when something topmost is actually in
+        // front of the clock: the Z-order is read, and nothing is touched when
+        // the clock is still on top. Every quiet tick doubles the interval, up
+        // to eight seconds, and being covered resets it to one second, so a
+        // player that stays in front is met quickly while the idle clock still
+        // wakes only once every eight seconds.
+        bool covered = _window.IsCoveredByTopmostWindow(WidgetBounds);
+
+        if (covered)
         {
             _window.RaiseTopmost();
+            _quietTopmostTicks = 0;
+            _topmostIntervalMs = 1000;
         }
+        else
+        {
+            _quietTopmostTicks++;
+            if (_quietTopmostTicks >= 3)
+            {
+                _topmostIntervalMs = Math.Min(8000, _topmostIntervalMs * 2);
+            }
+        }
+
+        _topmostKeeper.Interval = _topmostIntervalMs;
+        _topmostKeeper.Start();
+    }
+
+    /// <summary>
+    /// Re-arms the topmost guard at its fastest interval. Called when the clock
+    /// becomes visible, and by the host when another application becomes the
+    /// foreground window: a player entering fullscreen usually does so a moment
+    /// after it is activated, so a quick re-assert is scheduled first.
+    /// </summary>
+    public void RestartTopmostGuard()
+    {
+        _topmostKeeper.Stop();
+        _quietTopmostTicks = 0;
+        _topmostIntervalMs = 1000;
+
+        if (!_settings.Window.AlwaysOnTop || !_settings.Startup.RaiseOverFullscreen || !IsWidgetVisible)
+        {
+            return;
+        }
+
+        _topmostKeeper.Interval = 1000;
+        _topmostKeeper.Start();
+    }
+
+    /// <summary>
+    /// Another application just became the foreground window. If a player is
+    /// about to go fullscreen or put itself above other windows, the topmost
+    /// band must be re-asserted within a moment, not only on the slow interval.
+    /// </summary>
+    public void OnForegroundApplicationChanged()
+    {
+        if (!_settings.Window.AlwaysOnTop || !_settings.Startup.RaiseOverFullscreen || !IsWidgetVisible)
+        {
+            return;
+        }
+
+        _topmostKeeper.Stop();
+        _quietTopmostTicks = 0;
+        _topmostIntervalMs = 1000;
+        _topmostKeeper.Interval = 300;
+        _topmostKeeper.Start();
     }
 
     private void OnPersistPositionTick(object? sender, EventArgs e)
     {
         _persistPositionTimer.Stop();
 
-        if (_suppressPersist || WidgetBounds.Width <= 0)
+        if (_suppressPersist || _dragging || WidgetBounds.Width <= 0)
         {
             return;
         }
@@ -500,6 +608,7 @@ public sealed class WidgetForm : Form
         // the frame has to be rebuilt; between displays of equal scale it is reused.
         var monitors = MonitorService.GetMonitors();
         var monitor = MonitorService.GetMonitorAt(monitors, cursorX, cursorY);
+        CurrentMonitor = monitor;
         float scale = monitor.Dpi / 96f;
 
         if (Math.Abs(scale - _scale) > 0.001f)
@@ -537,14 +646,14 @@ public sealed class WidgetForm : Form
             return;
         }
 
+        var monitors = MonitorService.GetMonitors();
+        var monitor = MonitorService.GetMonitorAt(
+            monitors,
+            WidgetBounds.Left + (WidgetBounds.Width / 2),
+            WidgetBounds.Top + (WidgetBounds.Height / 2));
+
         if (_settings.Monitor.KeepOnScreen && _surface is not null)
         {
-            var monitors = MonitorService.GetMonitors();
-            var monitor = MonitorService.GetMonitorAt(
-                monitors,
-                WidgetBounds.Left + (WidgetBounds.Width / 2),
-                WidgetBounds.Top + (WidgetBounds.Height / 2));
-
             var clamped = MonitorService.EnsureVisible(WidgetBounds, monitor);
             if (clamped.Location != WidgetBounds.Location)
             {
@@ -554,15 +663,20 @@ public sealed class WidgetForm : Form
             }
         }
 
+        // The user has placed the clock: that display and position are now the
+        // preferred ones, and the display under the clock is the one it lives on.
+        CurrentMonitor = monitor;
+        _onFallbackMonitor = false;
+        _followWidgetBounds = true;
+        _preferredX = WidgetBounds.X;
+        _preferredY = WidgetBounds.Y;
+
         // Persisting immediately means a crash or a power cut right after a move
         // cannot cost the user their position.
         _settings.Monitor.X = WidgetBounds.X;
         _settings.Monitor.Y = WidgetBounds.Y;
-        if (CurrentMonitor is { } current)
-        {
-            _settings.Monitor.TargetDeviceName = current.DeviceName;
-            _settings.Monitor.TargetFriendlyName = current.FriendlyName;
-        }
+        _settings.Monitor.TargetDeviceName = monitor.DeviceName;
+        _settings.Monitor.TargetFriendlyName = monitor.FriendlyName;
 
         StateChanged?.Invoke();
     }
